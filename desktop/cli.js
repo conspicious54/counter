@@ -54,7 +54,11 @@ function readBridge() {
 async function connect() {
   const running = readBridge();
   if (running) return running;
-  const opened = spawnSync("open", ["-g", "-a", "CalCounter"], { encoding: "utf8" });
+  // This tool runs on the app's own executable with ELECTRON_RUN_AS_NODE set; the app must not
+  // inherit it, or it starts as plain Node and quits.
+  const env = { ...process.env };
+  delete env.ELECTRON_RUN_AS_NODE;
+  const opened = spawnSync("open", ["-g", "-a", "CalCounter"], { encoding: "utf8", env });
   if (opened.status !== 0) fail("couldn't open CalCounter. Is CalCounter.app in /Applications?");
   for (let i = 0; i < 120; i++) {
     await new Promise((resolve) => setTimeout(resolve, 250));
