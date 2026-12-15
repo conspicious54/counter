@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'" />
+    <title>CalCounter</title>
+    <style>
+      :root { --bg: #f8f9f6; --fg: #25362c; --muted: #8a928a; --line: #e9ece5; }
+      @media (prefers-color-scheme: dark) {
+        :root { --bg: #161d18; --fg: #e8eee6; --muted: #98a398; --line: #303a31; }
+      }
+      html, body { height: 100%; margin: 0; }
+      body {
+        background: var(--bg); color: var(--fg);
+        font: 14px -apple-system, BlinkMacSystemFont, sans-serif;
+        display: grid; place-items: center; -webkit-app-region: drag;
+      }
+      main { text-align: center; max-width: 360px; }
+      h1 { font: 400 28px Georgia, serif; letter-spacing: -0.8px; margin: 0 0 10px; }
+      p { color: var(--muted); line-height: 1.6; margin: 0 0 24px; }
+      button {
+        -webkit-app-region: no-drag; font: inherit; cursor: pointer;
+        background: var(--fg); color: var(--bg); border: 0; border-radius: 13px; padding: 13px 26px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Can’t reach CalCounter.</h1>
+      <p>Check your internet connection. Once CalCounter has opened online, it can reopen offline too.</p>
+      <button id="retry" autofocus>Try again</button>
+    </main>
+    <script>
+      document.getElementById("retry").addEventListener("click", () => window.counterDesktop.retry());
+      window.addEventListener("online", () => window.counterDesktop.retry());
+    </script>
+  </body>
+</html>

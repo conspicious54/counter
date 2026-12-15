@@ -1,0 +1,4 @@
+#!/bin/sh
+# Runs CalCounter's command line tool with the app's own runtime (no Node install needed).
+HERE="$(cd "$(dirname "$0")" && pwd)"
+ELECTRON_RUN_AS_NODE=1 exec "$HERE/../MacOS/CalCounter" "$HERE/cli.js" "$@"

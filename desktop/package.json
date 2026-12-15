@@ -1,0 +1,59 @@
+{
+  "name": "calcounter-desktop",
+  "productName": "CalCounter",
+  "version": "1.0.0",
+  "private": true,
+  "description": "CalCounter for Mac: the CalCounter web app in a desktop window, with keyboard shortcuts, camera, microphone and Bluetooth food-scale access.",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dev": "COUNTER_URL=http://localhost:3000 electron .",
+    "icon": "swift scripts/make-icon.swift ../public/calcounter-icon-1024.png build/icon.iconset && iconutil -c icns build/icon.iconset -o build/icon.icns",
+    "install-app": "rm -rf /Applications/CalCounter.app && ditto --norsrc --noextattr --noacl dist/mac-arm64/CalCounter.app /Applications/CalCounter.app && xattr -cr /Applications/CalCounter.app && codesign --force --deep --sign - /Applications/CalCounter.app",
+    "pack": "electron-builder --mac dir",
+    "dist": "electron-builder --mac dmg",
+    "unlock": "node scripts/unlock.mjs",
+    "install-skill": "mkdir -p ~/.claude/skills/calcounter && cp claude-skill/calcounter/SKILL.md ~/.claude/skills/calcounter/SKILL.md"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.connorbyers.counter.desktop",
+    "productName": "CalCounter",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "bridge.js",
+      "offline.html",
+      "package.json"
+    ],
+    "mac": {
+      "category": "public.app-category.healthcare-fitness",
+      "icon": "build/icon.icns",
+      "target": "dir",
+      "identity": null,
+      "hardenedRuntime": false,
+      "extendInfo": {
+        "NSCameraUsageDescription": "Scan packaged food barcodes and photograph nutrition labels.",
+        "NSMicrophoneUsageDescription": "Record food descriptions for transcription.",
+        "NSBluetoothAlwaysUsageDescription": "Connect to your Etekcity food scale to weigh ingredients in grams."
+      }
+    },
+    "extraResources": [
+      {
+        "from": "cli.js",
+        "to": "cli.js"
+      },
+      {
+        "from": "bin/calcounter",
+        "to": "calcounter"
+      }
+    ]
+  }
+}

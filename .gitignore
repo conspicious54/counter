@@ -9,3 +9,6 @@ native-ios/build/
 .netlify/
 .vercel/
 verification/
+desktop/dist/
+desktop/build/icon.iconset/
+desktop/build/icon-preview.png

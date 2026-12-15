@@ -1,5 +1,7 @@
 # CalCounter
 
+On a Mac, see `desktop/README.md` for the desktop app (an Electron shell for the same site, like the iPhone shell in `native-ios/`).
+
 A mobile-first, installable calorie and macro logger built with Next.js App Router, TypeScript, Tailwind CSS, shadcn-style Radix components, Supabase, OpenAI, USDA FoodData Central, Open Food Facts, and ZXing camera barcode decoding.
 
 ## Run locally

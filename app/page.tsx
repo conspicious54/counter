@@ -32,6 +32,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
 import { watchDialedSync } from "@/lib/dialed-sync";
 import { watchAppUpdates } from "@/lib/app-updates";
+import { runBridgeCommand, type BridgeResult } from "@/lib/agent-bridge";
 const labels = { calories: "Calories", protein: "Protein", carbs: "Carbs", fat: "Fat" };
 export default function Home() {
   const [data, setData] = useState<Data | null>(null);
@@ -95,6 +96,66 @@ export default function Home() {
   }, [ready, !!data, configReady]);
   const [group, setGroup] = useState<Entry[] | null>(null);
   const [recipeName, setRecipeName] = useState("");
+  const [addShortcut, setAddShortcut] = useState("N");
+  // Desktop: the Mac app's menu calls window.counterCommand; "N" opens Add food anywhere.
+  useEffect(() => {
+    const host = window as typeof window & {
+      counterCommand?: (command: string) => boolean;
+      counterBridge?: (request: unknown) => BridgeResult;
+      counterDesktop?: object;
+    };
+    if (host.counterDesktop) setAddShortcut("⌘N");
+    const goToDay = (amount: number) => {
+      const base = tab === "today" ? today : date;
+      if (!base) return;
+      const d = new Date(base + "T12:00:00");
+      d.setDate(d.getDate() + amount);
+      const next = localDay(d);
+      if (next > today) return;
+      setTab("history");
+      setDate(next);
+    };
+    host.counterCommand = (command) => {
+      if (!data) return false;
+      if (command === "add") setAddOpen(true);
+      else if (command === "settings") setSettings(true);
+      else if (command === "today") setTab("today");
+      else if (command === "history") setTab("history");
+      else if (command === "previous-day") goToDay(-1);
+      else if (command === "next-day") goToDay(1);
+      else if (command === "export") exportData();
+      else return false;
+      return true;
+    };
+    // Claude Code reaches this through the Mac app's private local bridge (desktop/main.js).
+    if (host.counterDesktop && ready && data)
+      host.counterBridge = (request) => {
+        try {
+          const { next, result, toast } = runBridgeCommand(currentData(), request);
+          if (next) {
+            save(next);
+            if (toast) notify(toast);
+          }
+          return result;
+        } catch (e) {
+          return { ok: false, error: (e as Error).message };
+        }
+      };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() !== "n" || event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select, [contenteditable]")) return;
+      if (document.querySelector('[role="dialog"]') || !data) return;
+      event.preventDefault();
+      setAddOpen(true);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => {
+      delete host.counterCommand;
+      delete host.counterBridge;
+      document.removeEventListener("keydown", onKey);
+    };
+  });
   useEffect(() => {
     try {
       setData(load());
@@ -277,6 +338,11 @@ export default function Home() {
           CalCounter
         </a>
         <div className="topbar-right">
+          {online && status !== "Saved on this device" && (
+            <span className="desktop-status" aria-live="polite">
+              {status}
+            </span>
+          )}
           <span className={"connection-dot " + (!online ? "offline" : "")} />
           <span className="desktop-label">
             {!online ? "Offline" : config.sync ? "Personal space" : "On your device"}
@@ -290,234 +356,257 @@ export default function Home() {
           </button>
         </div>
       </header>
-      <main>
-        <nav className="screen-tabs" aria-label="Main navigation">
-          <button className={tab === "today" ? "active" : ""} onClick={() => setTab("today")}>
-            Today
-          </button>
-          <button className={tab === "history" ? "active" : ""} onClick={() => setTab("history")}>
-            History
-          </button>
-        </nav>
-        {tab === "history" && (
-          <div className="date-selector">
-            <button className="icon-button" aria-label="Previous day" onClick={() => shiftDay(-1)}>
-              <ChevronLeft size={18} />
+      <main className="day-layout">
+        <div className="day-side">
+          <nav className="screen-tabs" aria-label="Main navigation">
+            <button className={tab === "today" ? "active" : ""} onClick={() => setTab("today")}>
+              Today
             </button>
-            <input
-              type="date"
-              aria-label="View date"
-              value={date}
-              max={today}
-              onChange={(e) => e.target.value && setDate(e.target.value)}
-            />
-            <button
-              className="icon-button"
-              aria-label="Next day"
-              disabled={date >= today}
-              onClick={() => shiftDay(1)}
-            >
-              <ChevronRight size={18} />
+            <button className={tab === "history" ? "active" : ""} onClick={() => setTab("history")}>
+              History
             </button>
-          </div>
-        )}
-        <section className="dashboard" aria-label="Daily nutrition totals">
-          <div className="targets-heading">
-            <h2>Macronutrient targets</h2>
-            <button className="target-link" onClick={() => setSettings(true)}>
-              {hasTargets ? "Edit" : "Set targets"}
-              <Settings2 size={14} />
-            </button>
-          </div>
-          <div className="target-rows">
-            {keys.map((k) => {
-              const amount = ready ? total[k] : null;
-              const target = data?.targets[k] || 0;
-              const percent =
-                amount !== null && target > 0 ? Math.round((amount / target) * 100) : null;
-              const unit = k === "calories" ? "kcal" : "g";
-              return (
-                <div className={"target-row target-" + k} key={k}>
-                  <div className="target-row-label">
-                    <div>
-                      <strong>{labels[k]}</strong>
-                      <span>
-                        {" "}
-                        · {fmt(amount, 1)}
-                        {target > 0 ? ` / ${fmt(target, 1)}` : ""} {unit}
+          </nav>
+          {tab === "history" && (
+            <div className="date-selector">
+              <button
+                className="icon-button"
+                aria-label="Previous day"
+                onClick={() => shiftDay(-1)}
+              >
+                <ChevronLeft size={18} />
+              </button>
+              <input
+                type="date"
+                aria-label="View date"
+                value={date}
+                max={today}
+                onChange={(e) => e.target.value && setDate(e.target.value)}
+              />
+              <button
+                className="icon-button"
+                aria-label="Next day"
+                disabled={date >= today}
+                onClick={() => shiftDay(1)}
+              >
+                <ChevronRight size={18} />
+              </button>
+            </div>
+          )}
+          <section className="dashboard" aria-label="Daily nutrition totals">
+            <div className="targets-heading">
+              <h2>Macronutrient targets</h2>
+              <button className="target-link" onClick={() => setSettings(true)}>
+                {hasTargets ? "Edit" : "Set targets"}
+                <Settings2 size={14} />
+              </button>
+            </div>
+            <div className="target-rows">
+              {keys.map((k) => {
+                const amount = ready ? total[k] : null;
+                const target = data?.targets[k] || 0;
+                const percent =
+                  amount !== null && target > 0 ? Math.round((amount / target) * 100) : null;
+                const unit = k === "calories" ? "kcal" : "g";
+                return (
+                  <div className={"target-row target-" + k} key={k}>
+                    <div className="target-row-label">
+                      <div>
+                        <strong>{labels[k]}</strong>
+                        <span>
+                          {" "}
+                          · {fmt(amount, 1)}
+                          {target > 0 ? ` / ${fmt(target, 1)}` : ""} {unit}
+                        </span>
+                      </div>
+                      <span className="target-percentage">
+                        {percent !== null ? `${percent}%` : target > 0 ? "—" : "No target"}
                       </span>
                     </div>
-                    <span className="target-percentage">
-                      {percent !== null ? `${percent}%` : target > 0 ? "—" : "No target"}
-                    </span>
-                  </div>
-                  <div
-                    className="target-bar"
-                    role={percent !== null ? "progressbar" : undefined}
-                    aria-label={`${labels[k]} target`}
-                    aria-valuemin={percent !== null ? 0 : undefined}
-                    aria-valuemax={percent !== null ? 100 : undefined}
-                    aria-valuenow={percent !== null ? Math.min(100, percent) : undefined}
-                    aria-valuetext={
-                      percent !== null
-                        ? `${fmt(amount, 1)} of ${fmt(target, 1)} ${unit}, ${percent}%`
-                        : undefined
-                    }
-                  >
                     <div
-                      style={{
-                        width: `${percent === null ? 0 : Math.min(100, Math.max(0, percent))}%`,
-                      }}
-                    />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-          {keys.some((k) => total[k] === null) && (
-            <p className="unknown-note">
-              — means a nutrient is missing from a food label; the daily total is incomplete.
-            </p>
-          )}
-        </section>
-        {data && (
-          <WaterPanel
-            day={selected}
-            entries={data.water}
-            onAdd={(container) => {
-              try {
-                const fresh = currentData();
-                const currentDay = localDay();
-                const day = tab === "today" ? currentDay : selected;
-                save({ ...fresh, water: [...(fresh.water || []), makeWaterEntry(container, day)] });
-                setToday(currentDay);
-              } catch (e) {
-                setError((e as Error).message);
-              }
-            }}
-            onRemove={(id) => {
-              try {
-                const fresh = currentData();
-                save({ ...fresh, water: removeWater(fresh.water || [], id) });
-              } catch (e) {
-                setError((e as Error).message);
-              }
-            }}
-          />
-        )}
-        <BodyWeightPanel day={tab === "history" ? selected : undefined} />
-        <section className="food-section">
-          <div className="section-title">
-            <h2>
-              {tab === "today" ? "On the menu" : "Logged foods"}
-              <span>{entries.length}</span>
-            </h2>
-            {entries.length > 0 && (
-              <span className="muted">
-                {tab === "today" ? "Your day, bite by bite." : "Every little detail."}
-              </span>
-            )}
-          </div>
-          {!entries.length ? (
-            <div className="empty-state">
-              <span className="empty-icon">
-                <Utensils size={25} strokeWidth={1.3} />
-              </span>
-              <h3>{tab === "today" ? "A fresh start." : "Nothing logged here."}</h3>
-              <p>
-                {tab === "today"
-                  ? "Your first bite goes here. Log something whenever you’re ready."
-                  : "Choose another day to see what was on the menu."}
-              </p>
-              {tab === "today" && (
-                <button className="text-button" onClick={() => setAddOpen(true)}>
-                  Log your first food
-                  <ArrowRight size={15} />
-                </button>
-              )}
-            </div>
-          ) : (
-            <div className="food-groups">
-              {groups.map((g, index) => (
-                <div className="food-group" key={g.id}>
-                  <div className="group-heading">
-                    <span>
-                      {new Date(g.entries[0].timestamp).toLocaleTimeString([], {
-                        hour: "numeric",
-                        minute: "2-digit",
-                      })}
-                    </span>
-                    <div>
-                      {tab === "history" && (
-                        <button
-                          aria-label="Copy meal to today"
-                          className="text-button"
-                          onClick={() => {
-                            try {
-                              add(g.entries);
-                              notify("Meal copied to today");
-                            } catch (e) {
-                              setError((e as Error).message);
-                            }
-                          }}
-                        >
-                          <Copy size={13} />
-                          Copy meal
-                        </button>
-                      )}
-                      <button
-                        aria-label="Save meal as recipe"
-                        className="text-button"
-                        onClick={() => {
-                          setGroup(g.entries);
-                          setRecipeName("");
+                      className="target-bar"
+                      role={percent !== null ? "progressbar" : undefined}
+                      aria-label={`${labels[k]} target`}
+                      aria-valuemin={percent !== null ? 0 : undefined}
+                      aria-valuemax={percent !== null ? 100 : undefined}
+                      aria-valuenow={percent !== null ? Math.min(100, percent) : undefined}
+                      aria-valuetext={
+                        percent !== null
+                          ? `${fmt(amount, 1)} of ${fmt(target, 1)} ${unit}, ${percent}%`
+                          : undefined
+                      }
+                    >
+                      <div
+                        style={{
+                          width: `${percent === null ? 0 : Math.min(100, Math.max(0, percent))}%`,
                         }}
-                      >
-                        <BookOpen size={13} />
-                        <span>Save recipe</span>
-                      </button>
+                      />
                     </div>
                   </div>
-                  {g.entries.map((e, i) => {
-                    const n = scale(e);
-                    return (
-                      <button className="food-entry" key={e.id} onClick={() => openEdit(e)}>
-                        <span className={"entry-symbol symbol-" + ((index + i) % 4)}>
-                          <FoodIcon name={e.food.name} />
-                        </span>
-                        <span className="entry-details">
-                          <strong>{e.food.name}</strong>
-                          <span>
-                            {fmt(e.quantity, 2)} {e.unit}
-                            {e.food.brand ? ` · ${e.food.brand}` : ""}
-                            {e.food.source === "AI estimate"
-                              ? " · AI estimate"
-                              : e.food.source === "Demo"
-                                ? " · Demo"
-                                : ""}
-                          </span>
-                          <small>
-                            <b>{fmt(n.protein, 1)}</b> P <i>·</i> <b>{fmt(n.carbs, 1)}</b> C{" "}
-                            <i>·</i> <b>{fmt(n.fat, 1)}</b> F
-                          </small>
-                        </span>
-                        <span className="entry-calories">
-                          {fmt(n.calories)}
-                          <small>kcal</small>
-                        </span>
-                        <ChevronRight size={15} className="entry-chevron" />
-                      </button>
-                    );
-                  })}
-                </div>
-              ))}
+                );
+              })}
             </div>
+            {keys.some((k) => total[k] === null) && (
+              <p className="unknown-note">
+                — means a nutrient is missing from a food label; the daily total is incomplete.
+              </p>
+            )}
+          </section>
+          {data && (
+            <WaterPanel
+              day={selected}
+              entries={data.water}
+              onAdd={(container) => {
+                try {
+                  const fresh = currentData();
+                  const currentDay = localDay();
+                  const day = tab === "today" ? currentDay : selected;
+                  save({
+                    ...fresh,
+                    water: [...(fresh.water || []), makeWaterEntry(container, day)],
+                  });
+                  setToday(currentDay);
+                } catch (e) {
+                  setError((e as Error).message);
+                }
+              }}
+              onRemove={(id) => {
+                try {
+                  const fresh = currentData();
+                  save({ ...fresh, water: removeWater(fresh.water || [], id) });
+                } catch (e) {
+                  setError((e as Error).message);
+                }
+              }}
+            />
           )}
-        </section>
-        <footer className="page-footer">
-          <Leaf size={12} />
-          <span>Less tracking. More living.</span>
-        </footer>
+          <BodyWeightPanel day={tab === "history" ? selected : undefined} />
+        </div>
+        <div className="day-main">
+          <section className="food-section">
+            <div className="section-title">
+              <h2>
+                {tab === "today" ? "On the menu" : "Logged foods"}
+                <span>{entries.length}</span>
+              </h2>
+              {entries.length > 0 && (
+                <span className="muted">
+                  {tab === "today" ? "Your day, bite by bite." : "Every little detail."}
+                </span>
+              )}
+              <button
+                className="desktop-add"
+                disabled={!data}
+                onClick={() => setAddOpen(true)}
+                aria-keyshortcuts={addShortcut === "⌘N" ? "Meta+N" : "N"}
+              >
+                <Plus size={16} />
+                Add food
+                <kbd>{addShortcut}</kbd>
+              </button>
+            </div>
+            {!entries.length ? (
+              <div className="empty-state">
+                <span className="empty-icon">
+                  <Utensils size={25} strokeWidth={1.3} />
+                </span>
+                <h3>{tab === "today" ? "A fresh start." : "Nothing logged here."}</h3>
+                <p>
+                  {tab === "today"
+                    ? "Your first bite goes here. Log something whenever you’re ready."
+                    : "Choose another day to see what was on the menu."}
+                </p>
+                {tab === "today" && (
+                  <button className="text-button" onClick={() => setAddOpen(true)}>
+                    Log your first food
+                    <ArrowRight size={15} />
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="food-groups">
+                {groups.map((g, index) => (
+                  <div className="food-group" key={g.id}>
+                    <div className="group-heading">
+                      <span>
+                        {new Date(g.entries[0].timestamp).toLocaleTimeString([], {
+                          hour: "numeric",
+                          minute: "2-digit",
+                        })}
+                      </span>
+                      <div>
+                        {tab === "history" && (
+                          <button
+                            aria-label="Copy meal to today"
+                            className="text-button"
+                            onClick={() => {
+                              try {
+                                add(g.entries);
+                                notify("Meal copied to today");
+                              } catch (e) {
+                                setError((e as Error).message);
+                              }
+                            }}
+                          >
+                            <Copy size={13} />
+                            Copy meal
+                          </button>
+                        )}
+                        <button
+                          aria-label="Save meal as recipe"
+                          className="text-button"
+                          onClick={() => {
+                            setGroup(g.entries);
+                            setRecipeName("");
+                          }}
+                        >
+                          <BookOpen size={13} />
+                          <span>Save recipe</span>
+                        </button>
+                      </div>
+                    </div>
+                    {g.entries.map((e, i) => {
+                      const n = scale(e);
+                      return (
+                        <button className="food-entry" key={e.id} onClick={() => openEdit(e)}>
+                          <span className={"entry-symbol symbol-" + ((index + i) % 4)}>
+                            <FoodIcon name={e.food.name} />
+                          </span>
+                          <span className="entry-details">
+                            <strong>{e.food.name}</strong>
+                            <span>
+                              {fmt(e.quantity, 2)} {e.unit}
+                              {e.food.brand ? ` · ${e.food.brand}` : ""}
+                              {e.food.source === "AI estimate"
+                                ? " · AI estimate"
+                                : e.food.source === "Web"
+                                  ? " · Web"
+                                  : e.food.source === "Demo"
+                                    ? " · Demo"
+                                    : ""}
+                            </span>
+                            <small>
+                              <b>{fmt(n.protein, 1)}</b> P <i>·</i> <b>{fmt(n.carbs, 1)}</b> C{" "}
+                              <i>·</i> <b>{fmt(n.fat, 1)}</b> F
+                            </small>
+                          </span>
+                          <span className="entry-calories">
+                            {fmt(n.calories)}
+                            <small>kcal</small>
+                          </span>
+                          <ChevronRight size={15} className="entry-chevron" />
+                        </button>
+                      );
+                    })}
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+          <footer className="page-footer">
+            <Leaf size={12} />
+            <span>Less tracking. More living.</span>
+          </footer>
+        </div>
       </main>
       <div className="add-dock">
         <button className="add-food-button" disabled={!data} onClick={() => setAddOpen(true)}>

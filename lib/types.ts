@@ -5,21 +5,12 @@ export type Nutrients = {
   fat: number | null;
 };
 export type Unit =
-  | "g"
-  | "ml"
-  | "serving"
-  | "piece"
-  | "cup"
-  | "tbsp"
-  | "tsp"
-  | "scoop"
-  | "slice"
-  | "oz";
+  "g" | "ml" | "serving" | "piece" | "cup" | "tbsp" | "tsp" | "scoop" | "slice" | "oz";
 export type Food = {
   id: string;
   name: string;
   brand?: string;
-  source: "USDA" | "Open Food Facts" | "Custom" | "Demo" | "AI estimate";
+  source: "USDA" | "Open Food Facts" | "Custom" | "Demo" | "AI estimate" | "Web";
   estimate?: {
     model: string;
     inputKey: string;
@@ -28,6 +19,8 @@ export type Food = {
     createdAt: string;
   };
   nutritionSources?: string[];
+  // Pages Claude read the nutrition from, for foods it looked up on the web.
+  webSources?: string[];
   barcode?: string;
   basis: { quantity: number; unit: "g" | "ml" | "serving" };
   nutrients: Nutrients;

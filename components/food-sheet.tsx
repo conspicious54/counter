@@ -488,6 +488,18 @@ export function FoodSheet({
                 value={text}
                 onFocus={() => setMethod("type")}
                 onChange={(e) => setText(e.target.value)}
+                onKeyDown={(e) => {
+                  // With a keyboard and mouse, Return submits and Shift-Return adds a line.
+                  if (
+                    e.key === "Enter" &&
+                    !e.shiftKey &&
+                    !e.nativeEvent.isComposing &&
+                    matchMedia("(pointer: fine)").matches
+                  ) {
+                    e.preventDefault();
+                    e.currentTarget.form?.requestSubmit();
+                  }
+                }}
                 rows={2}
               />
               <div className="input-footer">
@@ -799,6 +811,10 @@ export function FoodSheet({
                       rel="noopener noreferrer"
                     >
                       Open Food Facts ↗
+                    </a>
+                  ) : c.food.source === "Web" && c.food.webSources?.[0] ? (
+                    <a href={c.food.webSources[0]} target="_blank" rel="noopener noreferrer">
+                      Web ↗
                     </a>
                   ) : (
                     c.food.source
