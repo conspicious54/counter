@@ -20,7 +20,7 @@ import {
   BookOpen,
 } from "lucide-react";
 import type { Data, Entry, Food, Item, Nutrients, Recipe, Targets, Unit } from "@/lib/types";
-import { commit, load, subscribe, sync, currentData } from "@/lib/store";
+import { commit, load, subscribe, sync, currentData, enablePersonalSync } from "@/lib/store";
 import { dailyTotals, fmt, keys, localDay, scale, supportedUnits, totals } from "@/lib/nutrition";
 import { WaterPanel } from "@/components/water-panel";
 import { makeWaterEntry, removeWater } from "@/lib/water";
@@ -49,7 +49,13 @@ export default function Home() {
   const [toast, setToast] = useState("");
   const [error, setError] = useState("");
   const [theme, setTheme] = useState("system");
-  const [config, setConfig] = useState({ ai: false, usda: false, sync: false, locked: false });
+  const [config, setConfig] = useState({
+    ai: false,
+    usda: false,
+    sync: false,
+    personalSync: false,
+    locked: false,
+  });
   const [online, setOnline] = useState(true);
   const [ready, setReady] = useState(false);
   const [configReady, setConfigReady] = useState(false);
@@ -101,7 +107,7 @@ export default function Home() {
   useEffect(() => {
     const host = window as typeof window & {
       counterCommand?: (command: string) => boolean;
-      counterBridge?: (request: unknown) => BridgeResult;
+      counterBridge?: (request: unknown) => Promise<BridgeResult>;
       counterDesktop?: object;
     };
     if (host.counterDesktop) setAddShortcut("⌘N");
@@ -129,7 +135,12 @@ export default function Home() {
     };
     // Claude Code reaches this through the Mac app's private local bridge (desktop/main.js).
     if (host.counterDesktop && ready && data)
-      host.counterBridge = (request) => {
+      host.counterBridge = async (request) => {
+        // Pull what other devices logged first (bounded, so a slow network can't stall Claude).
+        await Promise.race([
+          sync().catch(() => {}),
+          new Promise((resolve) => setTimeout(resolve, 6000)),
+        ]);
         try {
           const { next, result, toast } = runBridgeCommand(currentData(), request);
           if (next) {
@@ -179,15 +190,22 @@ export default function Home() {
     window.addEventListener("offline", refresh);
     document.addEventListener("visibilitychange", refresh);
     const stopUpdates = watchAppUpdates();
-    const stopDialed = watchDialedSync(currentData);
+    // The phone sends daily totals to Dialed; with shared sync it includes food logged on the Mac.
+    // The Mac app doesn't send, so the two devices never compete for the same Dialed day.
+    const desktop = "counterDesktop" in window;
+    const stopDialed = desktop ? () => {} : watchDialedSync(currentData);
     const dialedStatus = (event: Event) => setStatus((event as CustomEvent).detail.message);
     window.addEventListener("counter-dialed-status", dialedStatus);
     const timer = setInterval(() => setToday(localDay()), 30000);
+    const pull = setInterval(() => {
+      if (document.visibilityState === "visible" || desktop) void sync().catch(() => {});
+    }, 60000);
     fetch("/api/config")
       .then((r) => r.json())
       .then((value) => {
         setConfig(value);
         setConfigReady(true);
+        if (value.personalSync && !value.locked) enablePersonalSync();
       })
       .catch(() => {});
     const savedTheme = localStorage.getItem("still.theme") || "system";
@@ -200,6 +218,7 @@ export default function Home() {
       stopDialed();
       window.removeEventListener("counter-dialed-status", dialedStatus);
       clearInterval(timer);
+      clearInterval(pull);
       window.removeEventListener("online", refresh);
       window.removeEventListener("offline", refresh);
       document.removeEventListener("visibilitychange", refresh);
@@ -644,7 +663,10 @@ export default function Home() {
           <Unlock
             open={addOpen && config.locked}
             onClose={() => setAddOpen(false)}
-            onUnlocked={() => setConfig((c) => ({ ...c, locked: false }))}
+            onUnlocked={() => {
+              setConfig((c) => ({ ...c, locked: false }));
+              if (config.personalSync) enablePersonalSync();
+            }}
           />
           <FoodSheet
             open={addOpen && !config.locked}
@@ -798,13 +820,16 @@ export default function Home() {
           <div className="settings-storage">
             <h3>Your data</h3>
             <p className="muted">
-              {status}. This device has a private anonymous identity. No account needed.
+              {status}.{" "}
+              {config.personalSync
+                ? "Your foods, saved meals and log sync between your unlocked devices."
+                : "This device has a private anonymous identity. No account needed."}
             </p>
             <button type="button" className="text-button" onClick={exportData}>
               <ArrowDownToLine size={15} />
               Export a backup
             </button>
-            {config.sync && (
+            {(config.sync || config.personalSync) && (
               <button
                 type="button"
                 className="text-button"
@@ -819,7 +844,9 @@ export default function Home() {
             {[
               ["AI transcription & parsing", config.ai],
               ["USDA food search", config.usda],
-              ["Anonymous cloud sync", config.sync],
+              config.personalSync
+                ? ["Sync between your devices", !config.locked]
+                : ["Anonymous cloud sync", config.sync],
             ].map(([name, enabled]) => (
               <div key={String(name)}>
                 <span>{name}</span>

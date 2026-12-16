@@ -39,7 +39,11 @@ gives the app a 180-day session and reopens the app.
 
 ## Data
 
-Logs are saved on each device, the same as Safari or the iPhone app. The Mac app has its own log and does not share the phone's, unless Supabase sync is configured (see the main README). Dialed still receives each device's daily totals. Unlock once with your personal access code; the session lasts 180 days.
+Every device unlocked with your access code shares one copy of your log, saved foods, saved
+meals, water and targets (`app/api/sync`, stored in Netlify Blobs on the site). Each device keeps
+working offline and catches up when it's back online. Before a device first syncs, it keeps a
+copy of its own data in its storage (`still.pre-sync-backup.v1`). The phone sends daily totals to
+Dialed, including food logged on the Mac; the Mac app doesn't send to Dialed itself.
 
 ## Build and install
 

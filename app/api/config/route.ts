@@ -11,6 +11,8 @@ export function GET(req: NextRequest) {
         !!process.env.OPENAI_API_KEY && (sync || personal || process.env.NODE_ENV !== "production"),
       usda: !!process.env.USDA_API_KEY,
       sync,
+      // Access-code sites share one copy of the log through /api/sync.
+      personalSync: personal && !sync,
       locked:
         personal &&
         !sync &&

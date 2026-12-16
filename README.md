@@ -17,7 +17,7 @@ npm run dev
 
 Open http://localhost:3000. Set the server keys below for live food search and voice. There are no sample-food fallbacks or demo controls. Saved foods and manual nutrition-label entry remain available offline.
 
-For a personal deployment, set `COUNTER_ACCESS_CODE` to a long random secret instead of configuring Supabase. Enter it once in the app; an HttpOnly, Secure, SameSite session cookie lasts 180 days. Changing the code revokes existing sessions. Logs remain in device storage; export backups from Settings. This mode does not provide cloud sync. The access code protects paid AI calls; per-process throttling is a secondary limit, not distributed abuse protection.
+For a personal deployment, set `COUNTER_ACCESS_CODE` to a long random secret instead of configuring Supabase. Enter it once in the app; an HttpOnly, Secure, SameSite session cookie lasts 180 days. Changing the code revokes existing sessions. Every unlocked device shares one copy of the log, foods, saved meals, water and targets through `/api/sync`, stored in Netlify Blobs (a local file in development). Export backups from Settings. The access code protects paid AI calls; per-process throttling is a secondary limit, not distributed abuse protection.
 
 Open Food Facts barcode lookup is a real server integration and does not need a key. Camera and microphone require HTTPS or localhost. Visiting a laptop's plain HTTP LAN address from an iPhone does not permit camera/microphone access; use an HTTPS deployment or trusted HTTPS development tunnel.
 

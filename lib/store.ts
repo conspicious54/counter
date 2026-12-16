@@ -8,6 +8,10 @@ let envelope: Envelope;
 let client: SupabaseClient | null = null;
 let inflight: Promise<void> | null = null;
 let listener: ((data: Data, status: string) => void) | null = null;
+// Personal cloud sync (app/api/sync): on when the site uses an access code instead of Supabase.
+let personal = false;
+const PERSONAL_OWNER = "personal";
+const PRE_SYNC_BACKUP = "still.pre-sync-backup.v1";
 export const emptyData = (): Data => ({
   entries: [],
   foods: [],
@@ -91,11 +95,18 @@ export function commit(data: Data) {
   emit(isCloudConfigured() ? "Saved on device · syncing" : "Saved on this device");
   void sync().catch(() => {});
 }
+const supabaseConfigured = () =>
+  !!(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
 export function isCloudConfigured() {
-  return !!(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
+  return personal || supabaseConfigured();
+}
+export function enablePersonalSync() {
+  if (personal || supabase()) return;
+  personal = true;
+  void sync().catch(() => {});
 }
 export function supabase() {
-  if (!isCloudConfigured()) return null;
+  if (!supabaseConfigured()) return null;
   if (!client)
     client = createClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -160,6 +171,7 @@ async function performRequest(path: string, options: RequestInit = {}) {
 }
 export async function sync() {
   if (inflight) return inflight;
+  if (!supabase() && personal) return personalSync();
   if (!supabase()) {
     emit("Saved on this device");
     return;
@@ -225,6 +237,105 @@ export async function sync() {
       localStorage.setItem(STORAGE, JSON.stringify(next));
       envelope = next;
       emit(envelope.outbox.length ? "Saved on device · pending sync" : "All changes synced");
+      succeeded = true;
+    } catch (e) {
+      emit(e instanceof Error ? e.message : "Sync unavailable · saved on device");
+      throw e;
+    } finally {
+      inflight = null;
+      if (succeeded && envelope.outbox.length) queueMicrotask(() => void sync().catch(() => {}));
+    }
+  })();
+  return inflight;
+}
+
+const same = (a: RecordRow, b: RecordRow) => a.kind === b.kind && a.id === b.id;
+const emptyTargets = (r: RecordRow) =>
+  r.kind === "targets" && !Object.values(r.payload || {}).some((v) => Number(v) > 0);
+
+async function syncRequest(init?: RequestInit) {
+  const r = await fetch("/api/sync", { cache: "no-store", credentials: "same-origin", ...init });
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(body.error || "Cloud sync unavailable · saved on device");
+  return body;
+}
+
+function persist(next: Envelope) {
+  localStorage.setItem(STORAGE, JSON.stringify(next));
+  envelope = next;
+}
+
+// Same record model as the Supabase sync: push this device's queued changes, then take the
+// shared copy, keeping any change made here that hasn't been sent yet.
+function personalSync() {
+  if (!navigator.onLine) {
+    emit("Offline · changes saved on device");
+    return Promise.resolve();
+  }
+  let succeeded = false;
+  inflight = (async () => {
+    try {
+      if (envelope.owner && envelope.owner !== PERSONAL_OWNER)
+        throw new Error(
+          "Cloud identity changed. Local data kept safe; export before reconnecting.",
+        );
+      if (!envelope.owner) {
+        // First sync on this device: keep a copy of everything, then send all of it. Empty
+        // default targets are not sent, so a new device can't wipe targets set elsewhere.
+        try {
+          if (!localStorage.getItem(PRE_SYNC_BACKUP))
+            localStorage.setItem(PRE_SYNC_BACKUP, JSON.stringify(envelope.data));
+        } catch {
+          /* No room for a second copy; the shared copy becomes the backup once sent. */
+        }
+        persist({
+          ...envelope,
+          owner: PERSONAL_OWNER,
+          outbox: rows(envelope.data).filter((r) => !emptyTargets(r)),
+        });
+      }
+      while (envelope.outbox.length) {
+        const batch = structuredClone(envelope.outbox.slice(0, 300));
+        await syncRequest({
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ records: batch }),
+        });
+        persist({
+          ...envelope,
+          outbox: envelope.outbox.filter(
+            (r) =>
+              !batch.some(
+                (b) => same(b, r) && JSON.stringify(b.payload) === JSON.stringify(r.payload),
+              ),
+          ),
+        });
+        // A change made while sending stays queued; the finally block runs another round.
+        if (envelope.outbox.some((r) => !batch.some((b) => same(b, r)))) break;
+      }
+      const remote = (await syncRequest()).records as RecordRow[];
+      const merged = [
+        ...remote.filter((r) => !envelope.outbox.some((p) => same(p, r))),
+        ...envelope.outbox,
+      ];
+      const before = JSON.stringify(envelope.data);
+      persist({
+        ...envelope,
+        data: {
+          ...envelope.data,
+          entries: merged.filter((r) => r.kind === "entry").map((r) => r.payload),
+          foods: merged.filter((r) => r.kind === "food").map((r) => r.payload),
+          water: merged.filter((r) => r.kind === "water").map((r) => r.payload),
+          recipes: merged.filter((r) => r.kind === "recipe").map((r) => r.payload),
+          targets: merged.find((r) => r.kind === "targets")?.payload || envelope.data.targets,
+        },
+      });
+      // Let watchers (Dialed totals) see food that arrived from another device.
+      if (JSON.stringify(envelope.data) !== before)
+        window.dispatchEvent(new Event("counter-data-saved"));
+      emit(
+        envelope.outbox.length ? "Saved on device · pending sync" : "Synced across your devices",
+      );
       succeeded = true;
     } catch (e) {
       emit(e instanceof Error ? e.message : "Sync unavailable · saved on device");
