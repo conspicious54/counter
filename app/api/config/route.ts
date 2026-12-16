@@ -13,6 +13,9 @@ export function GET(req: NextRequest) {
       sync,
       // Access-code sites share one copy of the log through /api/sync.
       personalSync: personal && !sync,
+      // On Netlify, sync runs as a standalone function (netlify/functions/calcounter-sync.mts).
+      syncPath:
+        process.env.NODE_ENV === "production" ? "/.netlify/functions/calcounter-sync" : "/api/sync",
       locked:
         personal &&
         !sync &&

@@ -51,3 +51,26 @@ test("two devices writing at once both land in the shared copy", async () => {
   assert.equal(ids.length, 81);
   assert.ok(ids.includes("r1") && ids.includes("p39") && ids.includes("m0"));
 });
+
+test("the sync handler refuses locked devices and serves unlocked ones", async () => {
+  const { handleSync } = await import("../lib/personal-sync-handler");
+  const { issueSession } = await import("../lib/personal-session");
+  process.env.COUNTER_ACCESS_CODE = "test-only-code";
+  const url = "https://counter.example/.netlify/functions/calcounter-sync";
+  assert.equal((await handleSync(new Request(url))).status, 401);
+  const wrong = { cookie: `counter-session=${issueSession("another-code")}` };
+  assert.equal((await handleSync(new Request(url, { headers: wrong }))).status, 401);
+  const headers = { cookie: `theme=dark; counter-session=${issueSession("test-only-code")}` };
+  const foreign = { ...headers, origin: "https://evil.example", host: "counter.example" };
+  assert.equal((await handleSync(new Request(url, { headers: foreign }))).status, 401);
+  const saved = await handleSync(
+    new Request(url, {
+      method: "POST",
+      headers: { ...headers, "content-type": "application/json" },
+      body: JSON.stringify({ records: [{ kind: "food", id: "h1", payload: { name: "Oats" } }] }),
+    }),
+  );
+  assert.equal(saved.status, 200);
+  const read = await (await handleSync(new Request(url, { headers }))).json();
+  assert.ok(read.records.some((r: { id: string }) => r.id === "h1"));
+});

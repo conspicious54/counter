@@ -54,6 +54,7 @@ export default function Home() {
     usda: false,
     sync: false,
     personalSync: false,
+    syncPath: "/api/sync",
     locked: false,
   });
   const [online, setOnline] = useState(true);
@@ -205,7 +206,7 @@ export default function Home() {
       .then((value) => {
         setConfig(value);
         setConfigReady(true);
-        if (value.personalSync && !value.locked) enablePersonalSync();
+        if (value.personalSync && !value.locked) enablePersonalSync(value.syncPath);
       })
       .catch(() => {});
     const savedTheme = localStorage.getItem("still.theme") || "system";
@@ -665,7 +666,7 @@ export default function Home() {
             onClose={() => setAddOpen(false)}
             onUnlocked={() => {
               setConfig((c) => ({ ...c, locked: false }));
-              if (config.personalSync) enablePersonalSync();
+              if (config.personalSync) enablePersonalSync(config.syncPath);
             }}
           />
           <FoodSheet

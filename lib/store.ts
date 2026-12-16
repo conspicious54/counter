@@ -10,6 +10,7 @@ let inflight: Promise<void> | null = null;
 let listener: ((data: Data, status: string) => void) | null = null;
 // Personal cloud sync (app/api/sync): on when the site uses an access code instead of Supabase.
 let personal = false;
+let syncPath = "/api/sync";
 const PERSONAL_OWNER = "personal";
 const PRE_SYNC_BACKUP = "still.pre-sync-backup.v1";
 export const emptyData = (): Data => ({
@@ -100,9 +101,10 @@ const supabaseConfigured = () =>
 export function isCloudConfigured() {
   return personal || supabaseConfigured();
 }
-export function enablePersonalSync() {
+export function enablePersonalSync(path = "/api/sync") {
   if (personal || supabase()) return;
   personal = true;
+  syncPath = path;
   void sync().catch(() => {});
 }
 export function supabase() {
@@ -254,9 +256,10 @@ const emptyTargets = (r: RecordRow) =>
   r.kind === "targets" && !Object.values(r.payload || {}).some((v) => Number(v) > 0);
 
 async function syncRequest(init?: RequestInit) {
-  const r = await fetch("/api/sync", { cache: "no-store", credentials: "same-origin", ...init });
+  const r = await fetch(syncPath, { cache: "no-store", credentials: "same-origin", ...init });
   const body = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(body.error || "Cloud sync unavailable · saved on device");
+  if (!r.ok)
+    throw new Error(body.error || `Cloud sync unavailable (${r.status}) · saved on device`);
   return body;
 }
 
@@ -314,8 +317,14 @@ function personalSync() {
         if (envelope.outbox.some((r) => !batch.some((b) => same(b, r)))) break;
       }
       const remote = (await syncRequest()).records as RecordRow[];
+      // Changes not sent yet win; local records missing from the copy (a read that lags a write
+      // just made) are kept. Deletions are tombstones inside payloads, so nothing is lost this way.
+      const local = rows(envelope.data).filter(
+        (r) => !remote.some((x) => same(x, r)) && !envelope.outbox.some((p) => same(p, r)),
+      );
       const merged = [
         ...remote.filter((r) => !envelope.outbox.some((p) => same(p, r))),
+        ...local,
         ...envelope.outbox,
       ];
       const before = JSON.stringify(envelope.data);
