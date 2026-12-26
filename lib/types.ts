@@ -37,6 +37,14 @@ export type Entry = Item & {
 };
 export type Recipe = { id: string; name: string; items: Item[] };
 export type Targets = { calories: number; protein: number; carbs: number; fat: number };
+export type CaffeineEntry = {
+  id: string;
+  day: string;
+  timestamp: string;
+  name: string;
+  mg: number;
+  deleted?: boolean;
+};
 export type WaterEntry = {
   id: string;
   container: "yeti" | "hydro";
@@ -47,6 +55,7 @@ export type WaterEntry = {
 };
 export type Data = {
   water?: WaterEntry[];
+  caffeine?: CaffeineEntry[];
   entries: Entry[];
   foods: Food[];
   recipes: Recipe[];

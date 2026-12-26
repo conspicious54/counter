@@ -8,7 +8,7 @@ const http = require("node:http");
 const path = require("node:path");
 
 const MAX_BODY = 256 * 1024;
-const COMMANDS = new Set(["today", "day", "foods", "add", "update", "remove"]);
+const COMMANDS = new Set(["today", "day", "foods", "add", "update", "caffeine", "remove"]);
 
 function writePrivate(file, contents) {
   const temp = `${file}.${process.pid}.tmp`;

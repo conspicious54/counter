@@ -1,6 +1,7 @@
 // Commands an assistant (Claude Code through the Mac app's local bridge) can run
 // against the food log. Pure functions: the page loads data, calls these, and commits.
-import type { Data, Entry, Food, Item, Nutrients, Unit } from "./types";
+import type { CaffeineEntry, Data, Entry, Food, Item, Nutrients, Unit } from "./types";
+import { dailyCaffeine, makeCaffeineEntry, removeCaffeine, timestampAt } from "./caffeine";
 import { dailyTotals, keys, localDay, scale, supportedUnits } from "./nutrition";
 
 const UNITS: Unit[] = ["g", "ml", "serving", "piece", "cup", "tbsp", "tsp", "scoop", "slice", "oz"];
@@ -25,7 +26,15 @@ export type BridgeRequest =
   | { command: "foods"; query?: string; limit?: number }
   | { command: "add"; items: AddItem[]; date?: string }
   | { command: "update"; entryId: string; quantity: number; unit?: Unit }
-  | { command: "remove"; id: string };
+  | { command: "remove"; id: string }
+  | {
+      command: "caffeine";
+      id?: string;
+      mg?: number;
+      name?: string;
+      time?: string;
+      date?: string;
+    };
 export type BridgeResult = { ok: true; [key: string]: unknown } | { ok: false; error: string };
 
 const round = (n: number | null, digits = 1) =>
@@ -189,6 +198,10 @@ function describe(e: Entry) {
   };
 }
 
+function describeCaffeine(c: CaffeineEntry) {
+  return { caffeineId: c.id, time: c.timestamp, name: c.name, mg: c.mg };
+}
+
 export function daySummary(data: Data, day: string) {
   const entries = data.entries
     .filter((e) => !e.deleted && e.day === day)
@@ -200,6 +213,7 @@ export function daySummary(data: Data, day: string) {
       .filter((k) => data.targets[k] > 0 && total[k] !== null)
       .map((k) => [k, round(data.targets[k] - total[k]!, 1)]),
   );
+  const caffeine = dailyCaffeine(data.caffeine, day);
   const water = (data.water || []).filter((w) => !w.deleted && w.day === day);
   return {
     date: day,
@@ -207,6 +221,8 @@ export function daySummary(data: Data, day: string) {
     targets: data.targets,
     remaining,
     waterOunces: water.reduce((sum, w) => sum + w.ounces, 0),
+    caffeineMg: caffeine.mg,
+    caffeine: caffeine.drinks.map(describeCaffeine),
     entries: entries.map(describe),
   };
 }
@@ -346,6 +362,15 @@ export function runBridgeCommand(
       }
       case "remove": {
         const id = text(r.id, "id", 200);
+        const drink = data.caffeine?.find((c) => c.id === id && !c.deleted);
+        if (drink) {
+          const next = { ...data, caffeine: removeCaffeine(data.caffeine!, id) };
+          return {
+            next,
+            toast: `Claude removed ${drink.name}`,
+            result: { ok: true, removed: [drink.name], day: dayTotals(next, drink.day) },
+          };
+        }
         const doomed = data.entries.filter((e) => !e.deleted && (e.id === id || e.groupId === id));
         if (!doomed.length) fail(`No entry or meal with id ${id}. Run today to see ids.`);
         const next = {
@@ -362,8 +387,44 @@ export function runBridgeCommand(
           },
         };
       }
+      case "caffeine": {
+        // With an id this changes that entry; anything not given stays as it was.
+        const id = optionalText(r.id, "id", 200);
+        const existing = id ? data.caffeine?.find((c) => c.id === id && !c.deleted) : undefined;
+        if (id && !existing) fail(`No caffeine entry with id ${id}. Run today to see ids.`);
+        const day = validDate(r.date ?? existing?.day, today);
+        const time = optionalText(r.time, "time", 5);
+        if (!time && !existing && day !== today) fail("time is needed for an earlier day.");
+        if (!time && existing && day !== existing.day) fail("time is needed to change the day.");
+        const entry = makeCaffeineEntry(
+          {
+            name: optionalText(r.name, "name", 80) ?? existing?.name,
+            mg: positive(r.mg ?? existing?.mg, "mg"),
+            day,
+            at: time ? timestampAt(day, time) : existing ? new Date(existing.timestamp) : undefined,
+          },
+          now,
+          existing,
+        );
+        const others = data.caffeine || [];
+        const next = {
+          ...data,
+          caffeine: existing
+            ? others.map((c) => (c.id === entry.id ? entry : c))
+            : [...others, entry],
+        };
+        return {
+          next,
+          toast: `Claude ${existing ? "updated" : "logged"} ${entry.name} · ${entry.mg} mg`,
+          result: {
+            ok: true,
+            [existing ? "updated" : "logged"]: describeCaffeine(entry),
+            day: dayTotals(next, day),
+          },
+        };
+      }
       default:
-        fail("Unknown command. Use today, day, foods, add, update or remove.");
+        fail("Unknown command. Use today, day, foods, add, update, caffeine or remove.");
     }
   } catch (e) {
     return { result: { ok: false, error: (e as Error).message } };

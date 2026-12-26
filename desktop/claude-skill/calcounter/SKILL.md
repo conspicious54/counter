@@ -1,6 +1,6 @@
 ---
 name: calcounter
-description: Log food and drinks into Connor's CalCounter app, and answer "how many calories / how much protein do I have left today". Use whenever the user says what they ate or drank ("I had…", "just ate…", "log…", "add…", "breakfast was…", "for lunch I…"), names a meal or snack to track, asks about today's calories or macros, or wants to fix or delete a logged food. Checks their saved common foods first, otherwise looks the nutrition up on the web, then logs it in one step without asking.
+description: Log food, drinks and caffeine into Connor's CalCounter app, and answer "how many calories / how much protein do I have left today". Use whenever the user says what they ate or drank ("I had…", "just ate…", "log…", "add…", "breakfast was…", "for lunch I…"), names a meal or snack to track, asks about today's calories, macros or caffeine, or wants to fix or delete a logged food. Checks their saved common foods first, otherwise looks the nutrition up on the web, then logs it in one step without asking.
 ---
 
 # CalCounter food logging
@@ -52,8 +52,18 @@ Tool: `/Applications/CalCounter.app/Contents/Resources/calcounter` (below, `cc`)
 - "That was 3 eggs, not 2": run `cc today`, find the entry's `entryId`, then `cc update <entryId> 3` (you can add a unit).
 - "Delete that" or "I didn't eat that": `cc remove <entryId>`, or `cc remove <mealId>` for the whole meal.
 
+## Caffeine
+
+CalCounter keeps a caffeine log: milligrams and the time of each drink.
+
+- "I had a coffee at 8:10": `cc caffeine 95 Coffee --at 08:10` (24-hour time; leave out `--at` for now). Add `--date YYYY-MM-DD` for an earlier day, which always needs `--at`.
+- Amount: use what they say. Otherwise use what they logged before for that drink (`cc today`, or `cc day` for recent days), then the brand's published figure from the web, then a typical one: brewed coffee 95 mg per 8 oz, espresso 63 mg per shot, black tea 47 mg per 8 oz. Scale by size, and say which amount you assumed.
+- A drink with calories (latte, energy drink, soda) goes in both: `cc add` for the food and `cc caffeine` for the caffeine. Do the same when a logged food or drink clearly has caffeine.
+- "How much caffeine today?" or "When was my last coffee?": `cc today` gives `caffeineMg` and the `caffeine` list. Times are UTC; convert to local time.
+- Fix one: `cc caffeine --id <caffeineId> 190` or `--id <caffeineId> --at 09:00`. Delete: `cc remove <caffeineId>`.
+
 ## If something fails
 
 - If an `ok: false` reply says a unit isn't supported, use one of the units it lists, or add a portion to the web food.
 - "CalCounter didn't finish loading": the Mac app couldn't load the site, or the site is an older version without the food bridge. Tell the user. Don't retry in a loop.
-- These foods go into the CalCounter **Mac app's** log. The iPhone keeps its own separate log, so don't promise they'll show up on the phone.
+- The Mac app and the unlocked iPhone share one log, so what you log here shows up on the phone the next time it syncs.

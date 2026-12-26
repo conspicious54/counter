@@ -1,4 +1,4 @@
-// Personal cloud sync: one shared copy of the log (entries, foods, saved meals, water, targets)
+// Personal cloud sync: one shared copy of the log (entries, foods, saved meals, water, caffeine, targets)
 // for every device unlocked with the personal access code. Stored in Netlify Blobs on the
 // deployed site; a local file stands in during development.
 import { getStore } from "@netlify/blobs";
@@ -9,7 +9,7 @@ import { dirname, join } from "node:path";
 export type SyncRecord = { kind: string; id: string; payload: unknown };
 type Doc = { version: 1; records: Record<string, SyncRecord> };
 
-export const SYNC_KINDS = ["entry", "food", "recipe", "water", "targets"] as const;
+export const SYNC_KINDS = ["entry", "food", "recipe", "water", "caffeine", "targets"] as const;
 export const MAX_BATCH = 500;
 const KEY = "records-v1";
 
@@ -30,7 +30,9 @@ export function validRecords(value: unknown): SyncRecord[] {
       typeof r.payload === "object" &&
       !Array.isArray(r.payload);
     if (!ok)
-      throw new Error(`Record ${i} is not a valid entry, food, meal, water or targets record.`);
+      throw new Error(
+        `Record ${i} is not a valid entry, food, meal, water, caffeine or targets record.`,
+      );
     return { kind: r.kind, id: r.id, payload: r.payload };
   });
 }

@@ -19,11 +19,28 @@ import {
   WifiOff,
   BookOpen,
 } from "lucide-react";
-import type { Data, Entry, Food, Item, Nutrients, Recipe, Targets, Unit } from "@/lib/types";
+import type {
+  CaffeineEntry,
+  Data,
+  Entry,
+  Food,
+  Item,
+  Nutrients,
+  Recipe,
+  Targets,
+  Unit,
+} from "@/lib/types";
 import { commit, load, subscribe, sync, currentData, enablePersonalSync } from "@/lib/store";
 import { dailyTotals, fmt, keys, localDay, scale, supportedUnits, totals } from "@/lib/nutrition";
 import { WaterPanel } from "@/components/water-panel";
 import { makeWaterEntry, removeWater } from "@/lib/water";
+import {
+  CaffeinePanel,
+  CaffeineSheet,
+  type CaffeineDraft,
+  type CaffeineInput,
+} from "@/components/caffeine-panel";
+import { makeCaffeineEntry, removeCaffeine } from "@/lib/caffeine";
 import { BodyWeightPanel, BodyScaleSettings } from "@/components/body-weight";
 import { readBodyWeights } from "@/lib/body-weight";
 import { Unlock } from "@/components/unlock";
@@ -46,6 +63,7 @@ export default function Home() {
   const [edit, setEdit] = useState<Entry | null>(null);
   const [editQuantity, setEditQuantity] = useState(0);
   const [editUnit, setEditUnit] = useState<Unit>("g");
+  const [caffeine, setCaffeine] = useState<CaffeineDraft | null>(null);
   const [toast, setToast] = useState("");
   const [error, setError] = useState("");
   const [theme, setTheme] = useState("system");
@@ -126,7 +144,10 @@ export default function Home() {
       if (!data) return false;
       if (command === "add") setAddOpen(true);
       else if (command === "settings") setSettings(true);
-      else if (command === "today") setTab("today");
+      else if (command === "caffeine") {
+        setTab("today");
+        setCaffeine({});
+      } else if (command === "today") setTab("today");
       else if (command === "history") setTab("history");
       else if (command === "previous-day") goToDay(-1);
       else if (command === "next-day") goToDay(1);
@@ -306,6 +327,35 @@ export default function Home() {
       ];
       save({ ...current, foods, recipes: [...current.recipes, recipe] });
       notify("Meal saved");
+    }
+  }
+  // Throws when the amount or time isn't valid; the sheet shows the reason.
+  function saveCaffeine(input: Omit<CaffeineInput, "at"> & { at?: Date }, entry?: CaffeineEntry) {
+    const currentDay = localDay();
+    const day = entry?.day || (tab === "today" ? currentDay : selected);
+    const next = makeCaffeineEntry({ ...input, day }, new Date(), entry);
+    const fresh = currentData();
+    const others = fresh.caffeine || [];
+    save({
+      ...fresh,
+      caffeine: entry ? others.map((c) => (c.id === next.id ? next : c)) : [...others, next],
+    });
+    setToday(currentDay);
+    setCaffeine(null);
+    const time = new Date(next.timestamp).toLocaleTimeString([], {
+      hour: "numeric",
+      minute: "2-digit",
+    });
+    notify(entry ? "Caffeine updated" : `${next.name} · ${next.mg} mg at ${time}`);
+  }
+  function deleteCaffeine(id: string) {
+    try {
+      const fresh = currentData();
+      save({ ...fresh, caffeine: removeCaffeine(fresh.caffeine || [], id) });
+      setCaffeine(null);
+      notify("Caffeine removed");
+    } catch (e) {
+      setError((e as Error).message);
     }
   }
   function openEdit(e: Entry) {
@@ -497,6 +547,22 @@ export default function Home() {
                   setError((e as Error).message);
                 }
               }}
+            />
+          )}
+          {data && (
+            <CaffeinePanel
+              day={selected}
+              isToday={selected === today}
+              entries={data.caffeine}
+              onQuickAdd={(choice) => {
+                try {
+                  saveCaffeine(choice);
+                } catch (e) {
+                  setError((e as Error).message);
+                }
+              }}
+              onOpen={setCaffeine}
+              onRemove={deleteCaffeine}
             />
           )}
           <BodyWeightPanel day={tab === "history" ? selected : undefined} />
@@ -756,6 +822,14 @@ export default function Home() {
           </div>
         )}
       </Sheet>
+      <CaffeineSheet
+        draft={caffeine}
+        day={selected}
+        isToday={selected === today}
+        onClose={() => setCaffeine(null)}
+        onSave={saveCaffeine}
+        onRemove={deleteCaffeine}
+      />
       <Sheet
         open={settings}
         onOpenChange={setSettings}

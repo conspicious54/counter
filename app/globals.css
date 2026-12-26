@@ -2022,6 +2022,72 @@ h1 {
   font-size: 11px;
 }
 
+.caffeine-panel .water-buttons {
+  gap: 8px;
+}
+.caffeine-panel .water-buttons > button {
+  justify-content: flex-start;
+  min-height: 58px;
+  padding: 10px 14px;
+}
+.caffeine-panel .water-buttons span {
+  min-width: 0;
+}
+.caffeine-panel .water-buttons strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.water-buttons > .caffeine-other {
+  background: transparent;
+  border-style: dashed;
+}
+.caffeine-panel .water-drinks li {
+  padding: 0;
+}
+.caffeine-entry {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  font-size: 13px;
+  text-align: left;
+}
+.caffeine-entry time {
+  min-width: 62px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.caffeine-entry span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.caffeine-name {
+  display: block;
+  margin: 14px 0 18px;
+}
+
+/* Netlify's free plan puts a badge in the bottom right corner, over the buttons on a phone or
+   in the Mac dropdown. Leave room for it whenever it is present. */
+@media (max-width: 1099px) {
+  html:has(#nl-badge-frame) .add-dock {
+    padding-bottom: 66px;
+  }
+  html:has(#nl-badge-frame) .sheet {
+    padding-bottom: 76px;
+  }
+}
+
 /* ---- Desktop: two columns and side-panel sheets for wide windows (browser or the Mac app). */
 .desktop-status,
 .desktop-add {

@@ -160,3 +160,6 @@ Set `DIALED_SERVICE_TOKEN` only in server environments, using the private Siteâ€
 
 ## Water
 The dashboard includes one-tap 42 US fl oz Yeti and 16 US fl oz Hydro Flask buttons. Each tap saves a dated drink locally, with daily ounce/count totals, history and removal/undo. Water is included in device backups. Existing optional Supabase installations must apply supabase/water-migration.sql before syncing water records; fresh installs use the updated schema.sql. Calorie/macronutrient totals and Dialed nutrition sync remain separate.
+
+## Caffeine
+The dashboard logs caffeine in milligrams with the time of each drink. Three one-tap buttons log at the current time: they start as brewed coffee (95 mg per 8 oz), espresso (63 mg per shot) and black tea (47 mg per 8 oz), typical USDA values, then change to the drinks and amounts logged most. Other takes any amount, time and name. Tap a logged drink to change it. Earlier days, from History, always ask for the time. Caffeine syncs between unlocked devices and is included in backups. It isn't sent to Dialed. Existing optional Supabase installations must apply supabase/caffeine-migration.sql before syncing caffeine records.
