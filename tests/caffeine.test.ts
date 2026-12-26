@@ -52,17 +52,28 @@ test("editing keeps the id, and removing keeps a synced tombstone", () => {
   assert.equal(validRecords([{ kind: "caffeine", id: entry.id, payload: removed[0] }]).length, 1);
 });
 
-test("one-tap buttons learn the drinks logged most", () => {
-  assert.deepEqual(
-    caffeineChoices([]).map((c) => c.name),
-    ["Coffee", "Espresso", "Black tea"],
-  );
-  const celsius = () => makeCaffeineEntry({ name: "Celsius", mg: 200, day }, now);
-  const big = makeCaffeineEntry({ name: "coffee", mg: 190, day }, now);
-  assert.deepEqual(
-    caffeineChoices([big, celsius(), celsius()]).map((c) => `${c.name} ${c.mg}`),
-    ["Celsius 200", "coffee 190", "Espresso 63"],
-  );
+test("one-tap buttons keep the usual three in order and learn amounts and other drinks", () => {
+  const show = (...entries: Parameters<typeof caffeineChoices>[0] & object) =>
+    caffeineChoices(entries).map((c) => `${c.name} ${c.mg}`);
+  const drink = (name: string, mg: number, time: string) =>
+    makeCaffeineEntry({ name, mg, day, at: at(time) }, now);
+  const usual = ["Green Tea 30", "Performance Gum 60", "Celsius 200"];
+  assert.deepEqual(show(), usual);
+  // The latest amount wins, whatever order entries were added in, and the position never moves.
+  assert.deepEqual(show(drink("celsius", 270, "11:00"), drink("Celsius", 200, "08:00")), [
+    "Green Tea 30",
+    "Performance Gum 60",
+    "Celsius 270",
+  ]);
+  const coffee = drink("Coffee", 95, "07:00");
+  assert.deepEqual(show(coffee), usual);
+  assert.deepEqual(show(coffee, drink("Coffee", 190, "09:00")), [...usual, "Coffee 190"]);
+  assert.deepEqual(show(coffee, ...removeCaffeine([drink("Coffee", 95, "09:00")], "x")), [
+    ...usual,
+    "Coffee 95",
+  ]);
+  const unnamed = () => makeCaffeineEntry({ mg: 100, day }, now);
+  assert.deepEqual(show(unnamed(), unnamed()), usual);
 });
 
 test("Claude can log, fix and remove caffeine", () => {

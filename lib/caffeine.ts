@@ -2,11 +2,12 @@ import type { CaffeineEntry } from "./types";
 
 export const MAX_MG = 2000;
 export type CaffeineChoice = { name: string; mg: number; detail?: string };
-// Typical amounts from USDA FoodData Central: brewed coffee and black tea per 8 fl oz, espresso per 1 fl oz.
-export const defaultChoices: CaffeineChoice[] = [
-  { name: "Coffee", mg: 95, detail: "8 oz" },
-  { name: "Espresso", mg: 63, detail: "1 shot" },
-  { name: "Black tea", mg: 47, detail: "8 oz" },
+// Connor's usual three, always shown first and in this order. Green tea is a typical figure for
+// 8 fl oz (published values run about 28-50 mg), Celsius is the maker's figure for a 12 fl oz can.
+export const usualChoices: CaffeineChoice[] = [
+  { name: "Green Tea", mg: 30, detail: "8 oz" },
+  { name: "Performance Gum", mg: 60 },
+  { name: "Celsius", mg: 200, detail: "12 oz" },
 ];
 
 export function clockTime(date: Date) {
@@ -59,27 +60,33 @@ export function removeCaffeine(entries: CaffeineEntry[], id: string) {
   return entries.map((e) => (e.id === id ? { ...e, deleted: true } : e));
 }
 
-// One-tap buttons: what this person logs most (latest first on a tie), then the usual drinks.
-export function caffeineChoices(entries: CaffeineEntry[] = [], limit = 3): CaffeineChoice[] {
+// One-tap buttons: the usual drinks, each with the amount it was last logged at, then up to
+// `extra` others logged at least twice (most logged first, latest first on a tie).
+export function caffeineChoices(entries: CaffeineEntry[] = [], extra = 2): CaffeineChoice[] {
   const key = (name: string) => name.trim().toLowerCase();
-  const used = new Map<string, CaffeineChoice & { count: number; last: string }>();
+  const used = new Map<string, { latest: CaffeineEntry; count: number }>();
   for (const e of entries) {
     if (e.deleted) continue;
-    const id = `${key(e.name)}|${e.mg}`;
-    const seen = used.get(id);
-    if (!seen) used.set(id, { name: e.name, mg: e.mg, count: 1, last: e.timestamp });
+    const seen = used.get(key(e.name));
+    if (!seen) used.set(key(e.name), { latest: e, count: 1 });
     else {
       seen.count++;
-      if (e.timestamp > seen.last) seen.last = e.timestamp;
+      if (e.timestamp > seen.latest.timestamp) seen.latest = e;
     }
   }
-  const mine = [...used.values()]
-    .sort((a, b) => b.count - a.count || b.last.localeCompare(a.last))
-    .slice(0, limit)
-    .map(
-      ({ name, mg }) =>
-        defaultChoices.find((d) => key(d.name) === key(name) && d.mg === mg) || { name, mg },
-    );
-  const rest = defaultChoices.filter((d) => !mine.some((m) => key(m.name) === key(d.name)));
-  return [...mine, ...rest].slice(0, limit);
+  const usual = usualChoices.map((choice) => {
+    const mg = used.get(key(choice.name))?.latest.mg;
+    return mg === undefined || mg === choice.mg ? choice : { name: choice.name, mg };
+  });
+  const others = [...used.values()]
+    .filter(
+      ({ latest, count }) =>
+        count > 1 &&
+        key(latest.name) !== "caffeine" &&
+        !usualChoices.some((choice) => key(choice.name) === key(latest.name)),
+    )
+    .sort((a, b) => b.count - a.count || b.latest.timestamp.localeCompare(a.latest.timestamp))
+    .slice(0, extra)
+    .map(({ latest }) => ({ name: latest.name, mg: latest.mg }));
+  return [...usual, ...others];
 }

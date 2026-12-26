@@ -57,6 +57,7 @@ Tool: `/Applications/CalCounter.app/Contents/Resources/calcounter` (below, `cc`)
 CalCounter keeps a caffeine log: milligrams and the time of each drink.
 
 - "I had a coffee at 8:10": `cc caffeine 95 Coffee --at 08:10` (24-hour time; leave out `--at` for now). Add `--date YYYY-MM-DD` for an earlier day, which always needs `--at`.
+- His usuals, by these exact names so the app's buttons recognise them: `Green Tea` (30 mg per 8 oz), `Performance Gum` (60 mg), `Celsius` (200 mg per 12 oz can; a 16 oz Essentials is a different product, so check its label figure).
 - Amount: use what they say. Otherwise use what they logged before for that drink (`cc today`, or `cc day` for recent days), then the brand's published figure from the web, then a typical one: brewed coffee 95 mg per 8 oz, espresso 63 mg per shot, black tea 47 mg per 8 oz. Scale by size, and say which amount you assumed.
 - A drink with calories (latte, energy drink, soda) goes in both: `cc add` for the food and `cc caffeine` for the caffeine. Do the same when a logged food or drink clearly has caffeine.
 - "How much caffeine today?" or "When was my last coffee?": `cc today` gives `caffeineMg` and the `caffeine` list. Times are UTC; convert to local time.

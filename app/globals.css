@@ -2023,17 +2023,19 @@ h1 {
 }
 
 .caffeine-panel .water-buttons {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
 .caffeine-panel .water-buttons > button {
   justify-content: flex-start;
   min-height: 58px;
-  padding: 10px 14px;
+  padding: 10px 9px;
 }
 .caffeine-panel .water-buttons span {
   min-width: 0;
 }
 .caffeine-panel .water-buttons strong {
+  letter-spacing: -0.25px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
