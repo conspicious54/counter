@@ -38,6 +38,8 @@ export type Entry = Item & {
 export type Recipe = { id: string; name: string; items: Item[] };
 export type Targets = { calories: number; protein: number; carbs: number; fat: number };
 export type CaffeineEntry = {
+  none?: false;
+  time?: string; // Clock at entry, independent of later time-zone changes.
   id: string;
   day: string;
   timestamp: string;
@@ -45,6 +47,11 @@ export type CaffeineEntry = {
   mg: number;
   deleted?: boolean;
 };
+// Keep existing timestamped drinks unchanged. Earlier senders used a local
+// clock and label, and a caffeine-free day is a confirmation, not a drink.
+export type CaffeineRecord = CaffeineEntry
+  | { id: string; day: string; mg: number; time: string; label?: string; deleted?: boolean; none?: false }
+  | { id: string; day: string; none: true; deleted?: boolean; name?: string; timestamp?: string; mg?: 0 };
 export type WaterEntry = {
   id: string;
   container: "yeti" | "hydro";
@@ -55,7 +62,7 @@ export type WaterEntry = {
 };
 export type Data = {
   water?: WaterEntry[];
-  caffeine?: CaffeineEntry[];
+  caffeine?: CaffeineRecord[];
   entries: Entry[];
   foods: Food[];
   recipes: Recipe[];

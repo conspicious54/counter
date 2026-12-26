@@ -1,7 +1,7 @@
 // Commands an assistant (Claude Code through the Mac app's local bridge) can run
 // against the food log. Pure functions: the page loads data, calls these, and commits.
 import type { CaffeineEntry, Data, Entry, Food, Item, Nutrients, Unit } from "./types";
-import { dailyCaffeine, makeCaffeineEntry, removeCaffeine, timestampAt } from "./caffeine";
+import { asDrink, dailyCaffeine, makeCaffeineEntry, removeCaffeine, saveDrink, timestampAt } from "./caffeine";
 import { dailyTotals, keys, localDay, scale, supportedUnits } from "./nutrition";
 
 const UNITS: Unit[] = ["g", "ml", "serving", "piece", "cup", "tbsp", "tsp", "scoop", "slice", "oz"];
@@ -222,6 +222,7 @@ export function daySummary(data: Data, day: string) {
     remaining,
     waterOunces: water.reduce((sum, w) => sum + w.ounces, 0),
     caffeineMg: caffeine.mg,
+    lastCaffeineTime: caffeine.lastTime,
     caffeine: caffeine.drinks.map(describeCaffeine),
     entries: entries.map(describe),
   };
@@ -362,7 +363,7 @@ export function runBridgeCommand(
       }
       case "remove": {
         const id = text(r.id, "id", 200);
-        const drink = data.caffeine?.find((c) => c.id === id && !c.deleted);
+        const drink = asDrink(data.caffeine?.find((c) => c.id === id));
         if (drink) {
           const next = { ...data, caffeine: removeCaffeine(data.caffeine!, id) };
           return {
@@ -390,7 +391,7 @@ export function runBridgeCommand(
       case "caffeine": {
         // With an id this changes that entry; anything not given stays as it was.
         const id = optionalText(r.id, "id", 200);
-        const existing = id ? data.caffeine?.find((c) => c.id === id && !c.deleted) : undefined;
+        const existing = id ? asDrink(data.caffeine?.find((c) => c.id === id)) : undefined;
         if (id && !existing) fail(`No caffeine entry with id ${id}. Run today to see ids.`);
         const day = validDate(r.date ?? existing?.day, today);
         const time = optionalText(r.time, "time", 5);
@@ -406,13 +407,7 @@ export function runBridgeCommand(
           now,
           existing,
         );
-        const others = data.caffeine || [];
-        const next = {
-          ...data,
-          caffeine: existing
-            ? others.map((c) => (c.id === entry.id ? entry : c))
-            : [...others, entry],
-        };
+        const next = { ...data, caffeine: saveDrink(data.caffeine, entry, !!existing) };
         return {
           next,
           toast: `Claude ${existing ? "updated" : "logged"} ${entry.name} · ${entry.mg} mg`,

@@ -5,6 +5,7 @@ import {
   clockTime,
   dailyCaffeine,
   makeCaffeineEntry,
+  markCaffeineFree,
   removeCaffeine,
   timestampAt,
 } from "../lib/caffeine";
@@ -72,6 +73,11 @@ test("one-tap buttons keep the usual three in order and learn amounts and other 
     ...usual,
     "Coffee 95",
   ]);
+  // Caffeine-free markers never become buttons.
+  assert.deepEqual(
+    caffeineChoices([...markCaffeineFree([], day), ...markCaffeineFree([], "2026-01-02")]),
+    caffeineChoices(),
+  );
   const unnamed = () => makeCaffeineEntry({ mg: 100, day }, now);
   assert.deepEqual(show(unnamed(), unnamed()), usual);
 });

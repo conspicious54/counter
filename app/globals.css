@@ -605,6 +605,24 @@ h1 {
   color: var(--green);
   padding: 0;
 }
+.dialed-conflicts {
+  margin: 14px 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--soft);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.dialed-conflicts summary {
+  color: var(--danger);
+  cursor: pointer;
+  font-weight: 600;
+}
+.dialed-conflicts p {
+  margin-top: 8px;
+  max-height: 9em;
+  overflow-y: auto;
+}
 .demo-banner {
   display: flex;
   align-items: center;
@@ -2236,3 +2254,34 @@ h1 {
     display: none;
   }
 }
+
+.caffeine-none {
+  min-height: 44px;
+  margin: 4px 0 -12px;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--green);
+  font-size: 14px;
+}
+.dialed-checkin {
+  margin: 14px 0;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.dialed-checkin strong { margin-right: 10px; font-size: 15px; }
+.dialed-checkin span { color: var(--green); }
+.dialed-checkin label {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  min-height: 44px;
+  cursor: pointer;
+  font-size: 14px;
+}
+.dialed-checkin input { width: 18px; height: 18px; accent-color: var(--green); }
+.dialed-checkin p { margin: 4px 0 0; }

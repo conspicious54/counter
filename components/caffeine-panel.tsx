@@ -1,12 +1,13 @@
 "use client";
 import { useState } from "react";
 import { Check, Coffee, Plus, Trash2, X } from "lucide-react";
-import type { CaffeineEntry } from "@/lib/types";
+import type { CaffeineEntry, CaffeineRecord } from "@/lib/types";
 import {
   MAX_MG,
   caffeineChoices,
   clockTime,
   dailyCaffeine,
+  drinkTime,
   timestampAt,
   type CaffeineChoice,
 } from "@/lib/caffeine";
@@ -16,25 +17,28 @@ import { Sheet } from "./ui/sheet";
 
 export type CaffeineDraft = { entry?: CaffeineEntry; choice?: CaffeineChoice };
 export type CaffeineInput = { name: string; mg: number; at: Date };
-const shortTime = (timestamp: string) =>
-  new Date(timestamp).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+const shortTime = (entry: CaffeineEntry) =>
+  new Date("2000-01-01T" + drinkTime(entry) + ":00").toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 
 export function CaffeinePanel({
   day,
   isToday,
   entries = [],
   onQuickAdd,
+  onCaffeineFree,
   onOpen,
   onRemove,
 }: {
   day: string;
   isToday: boolean;
-  entries?: CaffeineEntry[];
+  entries?: CaffeineRecord[];
+  onCaffeineFree: (confirmed: boolean) => void;
   onQuickAdd: (choice: CaffeineChoice) => void;
   onOpen: (draft: CaffeineDraft) => void;
   onRemove: (id: string) => void;
 }) {
-  const { drinks, mg, count, last } = dailyCaffeine(entries, day);
+  const { drinks, mg, count, noCaffeine } = dailyCaffeine(entries, day);
+  const last = drinks.at(-1);
   return (
     <section className="water-panel caffeine-panel" aria-label="Caffeine tracking">
       <div className="water-heading">
@@ -46,7 +50,7 @@ export function CaffeinePanel({
           <strong>
             {fmt(mg, 1)} <span>mg</span>
           </strong>
-          <small>{last ? `${count} logged · last at ${shortTime(last)}` : "None logged"}</small>
+          <small>{last ? `${count} logged · last at ${shortTime(last)}` : noCaffeine ? "Caffeine-free day" : "None logged"}</small>
         </div>
       </div>
       <div className="water-buttons">
@@ -82,9 +86,9 @@ export function CaffeinePanel({
                 type="button"
                 className="caffeine-entry"
                 onClick={() => onOpen({ entry: drink })}
-                aria-label={`Edit ${drink.name}, ${drink.mg} mg at ${shortTime(drink.timestamp)}`}
+                aria-label={`Edit ${drink.name}, ${drink.mg} mg at ${shortTime(drink)}`}
               >
-                <time dateTime={drink.timestamp}>{shortTime(drink.timestamp)}</time>
+                <time dateTime={drink.timestamp}>{shortTime(drink)}</time>
                 <span>{drink.name}</span>
                 <strong>{fmt(drink.mg, 1)} mg</strong>
               </button>
@@ -105,6 +109,11 @@ export function CaffeinePanel({
             ? "Tap a drink to log it now. Tap it in the list to change the amount or time."
             : "Pick a drink, then set the time you had it."}
         </p>
+      )}
+      {!drinks.length && (
+        <button className="caffeine-none" type="button" onClick={() => onCaffeineFree(!noCaffeine)}>
+          {noCaffeine ? "Undo caffeine-free day" : "Mark as no caffeine"}
+        </button>
       )}
     </section>
   );
@@ -160,7 +169,7 @@ function CaffeineForm({
 }) {
   const start = entry || choice;
   const originalTime = entry
-    ? clockTime(new Date(entry.timestamp))
+    ? drinkTime(entry)
     : isToday
       ? clockTime(new Date())
       : "";

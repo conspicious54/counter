@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { commit, load, subscribe } from "../lib/store";
+import { commit, load, subscribe, dialedSnapshot } from "../lib/store";
 import { demoFoods } from "../lib/demo";
 let disk = new Map<string, string>();
 let fail = false;
@@ -47,4 +47,14 @@ test("local save survives reload, queues edits and tombstones, rejects storage f
     true,
   );
   stop();
+});
+
+test("the Dialed relay follows the latest saved tab and refuses a changed installation", () => {
+  disk = new Map();
+  const initial = load();
+  const newer = { ...initial, caffeine: [{ day: "2026-12-25", id: "coffee", mg: 80, time: "07:30" }] };
+  disk.set("still.v1", JSON.stringify({ data: newer, outbox: [] }));
+  assert.deepEqual(dialedSnapshot(), newer);
+  disk.set("still.v1", JSON.stringify({ data: { ...newer, installationId: "other" }, outbox: [] }));
+  assert.throws(() => dialedSnapshot(), /storage changed/);
 });
