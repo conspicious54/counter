@@ -15,7 +15,7 @@ export function DialedCheckin({ data, day, status }: { data: Data; day: string; 
   const drinks = (data.caffeine ?? []).filter((entry) => entry.day === day);
   const entries = {
     nutrition: food.some((entry) => !entry.deleted) ? dialedDays(food, [])[0] : undefined,
-    caffeine: drinks.some((entry) => !entry.deleted) ? caffeineDays(drinks)[0] : undefined,
+    caffeine: drinks.some((entry) => !entry.deleted && !entry.none) ? caffeineDays(drinks)[0] : undefined,
   };
   const toggle = (kind: LogKind) => {
     const entry = entries[kind];

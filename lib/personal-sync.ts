@@ -30,7 +30,9 @@ export function validRecords(value: unknown): SyncRecord[] {
       typeof r.payload === "object" &&
       !Array.isArray(r.payload);
     if (!ok)
-      throw new Error(`Record ${i} is not a valid entry, food, meal, water, caffeine or targets record.`);
+      throw new Error(
+        `Record ${i} is not a valid entry, food, meal, water, caffeine or targets record.`,
+      );
     return { kind: r.kind, id: r.id, payload: r.payload };
   });
 }

@@ -2040,6 +2040,72 @@ h1 {
   font-size: 11px;
 }
 
+.caffeine-panel .water-buttons {
+  gap: 8px;
+}
+.caffeine-panel .water-buttons > button {
+  justify-content: flex-start;
+  min-height: 58px;
+  padding: 10px 14px;
+}
+.caffeine-panel .water-buttons span {
+  min-width: 0;
+}
+.caffeine-panel .water-buttons strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.water-buttons > .caffeine-other {
+  background: transparent;
+  border-style: dashed;
+}
+.caffeine-panel .water-drinks li {
+  padding: 0;
+}
+.caffeine-entry {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  font-size: 13px;
+  text-align: left;
+}
+.caffeine-entry time {
+  min-width: 62px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.caffeine-entry span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.caffeine-name {
+  display: block;
+  margin: 14px 0 18px;
+}
+
+/* Netlify's free plan puts a badge in the bottom right corner, over the buttons on a phone or
+   in the Mac dropdown. Leave room for it whenever it is present. */
+@media (max-width: 1099px) {
+  html:has(#nl-badge-frame) .add-dock {
+    padding-bottom: 66px;
+  }
+  html:has(#nl-badge-frame) .sheet {
+    padding-bottom: 76px;
+  }
+}
+
 /* ---- Desktop: two columns and side-panel sheets for wide windows (browser or the Mac app). */
 .desktop-status,
 .desktop-add {
@@ -2187,27 +2253,6 @@ h1 {
   }
 }
 
-.caffeine-panel .water-heading { margin-bottom: 12px; }
-.caffeine-panel .water-heading small { color: var(--green); font-size: 12px; }
-.caffeine-presets {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
-}
-.caffeine-presets button {
-  min-height: 44px;
-  padding: 6px 2px;
-  font-size: 13px;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  border-radius: 12px;
-  background: var(--soft);
-}
-.caffeine-presets button:last-child {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  color: var(--green);
-}
 .caffeine-none {
   min-height: 44px;
   margin: 4px 0 -12px;
@@ -2217,32 +2262,6 @@ h1 {
   color: var(--green);
   font-size: 14px;
 }
-.caffeine-none:disabled { opacity: 1; }
-.caffeine-drinks { margin: 10px 0 -8px; padding: 0; list-style: none; }
-.caffeine-drinks li + li { border-top: 1px solid var(--line); }
-.caffeine-drinks button {
-  width: 100%;
-  min-height: 44px;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
-  gap: 12px;
-  align-items: center;
-  text-align: left;
-  font-variant-numeric: tabular-nums;
-  font-size: 14px;
-}
-.caffeine-drinks time, .caffeine-drinks svg { color: var(--green); }
-.caffeine-drinks span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.caffeine-drinks strong { font-weight: 500; }
-.caffeine-editor label, .caffeine-editor .delete-button { font-size: 14px; }
-.caffeine-editor .field-pair { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); }
-.caffeine-editor input { min-width: 0; min-height: 48px; }
-.caffeine-editor .wide { margin-top: 20px; }
-@media (max-width: 374px) {
-  .caffeine-presets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .caffeine-editor .field-pair { grid-template-columns: 1fr; }
-}
-
 .dialed-checkin {
   margin: 14px 0;
   padding: 14px 16px;

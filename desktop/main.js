@@ -1,11 +1,13 @@
 "use strict";
-// CalCounter for Mac: a desktop window for the same CalCounter web app the iPhone
+// CalCounter for Mac: a menu bar dropdown with the same CalCounter web app the iPhone
 // shell loads. No API keys live here; the web app's server routes keep them.
 const {
   app,
   BrowserWindow,
   Menu,
+  Tray,
   ipcMain,
+  nativeImage,
   nativeTheme,
   screen,
   session,
@@ -54,46 +56,42 @@ function openExternal(value) {
   }
 }
 
-// ---- Window size and position are remembered between launches.
-const statePath = () => path.join(app.getPath("userData"), "window-state.json");
-function readWindowState() {
-  const fallback = { width: 1280, height: 860 };
+// ---- The dropdown is phone-width, so the page uses its phone layout.
+const PANEL = { width: 430, height: 820, gap: 6, margin: 8 };
+const TRAY_ID = "7d1f4b0e-5c0a-4c57-9f0e-ca1c0a11e001";
+// `open -g -a CalCounter --args --background` (the calcounter tool) starts without showing.
+const BACKGROUND_FLAG = "--background";
+
+const settingsPath = () => path.join(app.getPath("userData"), "menubar.json");
+let settings = { keepOpen: false };
+function readSettings() {
   try {
-    const saved = JSON.parse(fs.readFileSync(statePath(), "utf8"));
-    if (![saved.x, saved.y, saved.width, saved.height].every(Number.isFinite)) return fallback;
-    const visible = screen.getAllDisplays().some(({ workArea: a }) => {
-      return (
-        saved.x < a.x + a.width - 80 &&
-        saved.x + saved.width > a.x + 80 &&
-        saved.y < a.y + a.height - 40 &&
-        saved.y >= a.y - 40
-      );
-    });
-    return visible ? saved : fallback;
+    settings = { ...settings, ...JSON.parse(fs.readFileSync(settingsPath(), "utf8")) };
   } catch {
-    return fallback;
+    /* first run */
   }
 }
-function writeWindowState(win) {
+function saveSettings() {
   try {
-    const bounds = win.getNormalBounds();
-    fs.writeFileSync(statePath(), JSON.stringify(bounds));
+    fs.writeFileSync(settingsPath(), JSON.stringify(settings));
   } catch {
-    /* losing the window position is harmless */
+    /* losing this preference is harmless */
   }
 }
 
-// Small layout adjustments that only make sense inside a native window:
-// the header becomes the window's drag area and clears the traffic lights.
-const SHELL_CSS = `
-  .topbar { -webkit-app-region: drag; user-select: none; }
-  .topbar a, .topbar button, .topbar input, .topbar select { -webkit-app-region: no-drag; }
-  /* Keep the logo clear of the window buttons, which sit in line with it. */
-  @media (min-width: 1100px) {
-    .topbar { padding-left: max(0px, calc(40px - max(0px, (100vw - 1280px) / 2))); }
-  }
-`;
+// True while the page is recording speech or scanning a barcode.
+const CAPTURING = `!!document.querySelector('.voice-orbit.is-recording, .mic-button[aria-busy="true"], .scanner video')`;
+// Finish the recording (what was said is still transcribed) and turn the camera off,
+// leaving the rest of the food being added as it was.
+const END_CAPTURE = `
+  document.querySelector('.voice-orbit.is-recording .mic-button')?.click();
+  if (document.querySelector('.scanner video'))
+    document.querySelector('.scan-mode-toggle [aria-pressed="true"]')?.click();
+  true`;
 
+let tray = null;
+let quitting = false;
+let permissionPrompts = 0;
 let win = null;
 let bluetoothRequest = null;
 
@@ -105,16 +103,117 @@ function finishBluetooth(deviceId) {
   callback(deviceId);
 }
 
+function panelBounds() {
+  // Each display has its own menu bar, but macOS reports the icon's position on only one of
+  // them, so on the others line up with the pointer that just clicked it.
+  const icon = tray.getBounds();
+  const cursor = screen.getCursorScreenPoint();
+  const under = screen.getDisplayNearestPoint(cursor);
+  const inMenuBar = cursor.y < under.workArea.y;
+  const display = inMenuBar ? under : screen.getDisplayMatching(icon);
+  const { x, y, width, height } = display.workArea;
+  const iconCenter = icon.x + icon.width / 2;
+  const center =
+    iconCenter > x && iconCenter < x + width ? iconCenter : inMenuBar ? cursor.x : x + width;
+  const left = Math.round(center - PANEL.width / 2);
+  return {
+    x: Math.max(x + PANEL.margin, Math.min(left, x + width - PANEL.width - PANEL.margin)),
+    y: y + PANEL.gap,
+    width: PANEL.width,
+    height: Math.min(PANEL.height, height - PANEL.gap - PANEL.margin),
+  };
+}
+
+function showPanel() {
+  if (!win) createWindow();
+  if (!win.isVisible()) win.setBounds(panelBounds());
+  app.show();
+  win.show();
+  app.focus({ steal: true });
+  win.focus();
+}
+
+function hidePanel() {
+  if (!win || !win.isVisible()) return;
+  const contents = win.webContents;
+  if (isAppUrl(contents.getURL())) void contents.executeJavaScript(END_CAPTURE).catch(() => {});
+  win.hide();
+  // Give the keyboard back to the app that was in front.
+  if (app.isActive()) app.hide();
+}
+
+// Clicking into another app closes the dropdown, unless a macOS permission prompt is what took
+// over, or something is being recorded or scanned.
+async function onClickAway() {
+  if (!win || !win.isVisible() || settings.keepOpen || permissionPrompts || bluetoothRequest)
+    return;
+  const contents = win.webContents;
+  const capturing =
+    isAppUrl(contents.getURL()) && (await contents.executeJavaScript(CAPTURING).catch(() => false));
+  if (!capturing && !app.isActive()) hidePanel();
+}
+
+function createTray() {
+  // Without a saved position macOS adds new icons at the far left, behind the notch.
+  const positionKey = `NSStatusItem Preferred Position ${TRAY_ID}`;
+  if (!settings.placed) {
+    systemPreferences.setUserDefault(positionKey, "float", 420);
+    settings.placed = true;
+    saveSettings();
+  }
+  const image = nativeImage.createFromPath(path.join(__dirname, "tray", "iconTemplate.png"));
+  image.setTemplateImage(true);
+  tray = new Tray(image, TRAY_ID);
+  tray.setToolTip("CalCounter");
+  tray.setIgnoreDoubleClickEvents(true);
+  tray.on("click", () => {
+    if (win?.isVisible()) hidePanel();
+    else showPanel();
+  });
+  tray.on("right-click", () => tray.popUpContextMenu(trayMenu()));
+}
+
+function trayMenu() {
+  return Menu.buildFromTemplate([
+    { label: "Open CalCounter", click: () => showPanel() },
+    { label: "Add Food", click: () => runCommand("add") },
+    { label: "Log Caffeine", click: () => runCommand("caffeine") },
+    { type: "separator" },
+    {
+      label: "Keep Open When I Click Away",
+      type: "checkbox",
+      checked: settings.keepOpen,
+      click: (item) => {
+        settings.keepOpen = item.checked;
+        saveSettings();
+      },
+    },
+    {
+      label: "Start at Login",
+      type: "checkbox",
+      checked: app.getLoginItemSettings().openAtLogin,
+      enabled: app.isPackaged,
+      click: (item) => app.setLoginItemSettings({ openAtLogin: item.checked }),
+    },
+    { type: "separator" },
+    { label: "Quit CalCounter", click: () => app.quit() },
+  ]);
+}
+
 function createWindow() {
   if (win && !win.isDestroyed()) return;
-  const state = readWindowState();
   win = new BrowserWindow({
-    ...state,
-    minWidth: 960,
-    minHeight: 640,
+    ...panelBounds(),
     title: "CalCounter",
-    titleBarStyle: "hiddenInset",
-    trafficLightPosition: { x: 22, y: 35 },
+    frame: false,
+    resizable: false,
+    movable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    hiddenInMissionControl: true,
+    alwaysOnTop: true,
     backgroundColor: nativeTheme.shouldUseDarkColors ? "#161d18" : "#f8f9f6",
     show: false,
     webPreferences: {
@@ -125,16 +224,21 @@ function createWindow() {
       spellcheck: true,
     },
   });
+  // Drop down over whatever is in front, including full-screen apps and other desktops.
+  win.setVisibleOnAllWorkspaces(true, {
+    visibleOnFullScreen: true,
+    skipTransformProcessType: true,
+  });
   const contents = win.webContents;
-  win.once("ready-to-show", () => win.show());
-  win.on("close", () => writeWindowState(win));
+  // ⌘W hides the dropdown; it stays loaded so it reopens instantly with nothing lost.
+  win.on("close", (event) => {
+    if (quitting) return;
+    event.preventDefault();
+    hidePanel();
+  });
   win.on("closed", () => {
     finishBluetooth("");
     win = null;
-  });
-
-  contents.on("dom-ready", () => {
-    if (isAppUrl(contents.getURL())) void contents.insertCSS(SHELL_CSS).catch(() => {});
   });
 
   // Links to food databases and other sites open in the default browser.
@@ -185,9 +289,14 @@ function configureSession() {
     if (permission !== "media" || process.platform !== "darwin") return callback(true);
     // Ask macOS for camera/microphone access the first time the page needs it.
     const kinds = (details.mediaTypes || []).map((t) => (t === "video" ? "camera" : "microphone"));
+    permissionPrompts += 1;
     Promise.all(kinds.map((kind) => systemPreferences.askForMediaAccess(kind)))
       .then((answers) => callback(answers.every(Boolean)))
-      .catch(() => callback(false));
+      .catch(() => callback(false))
+      .finally(() => {
+        permissionPrompts -= 1;
+        if (win?.isVisible() && !app.isActive()) app.focus({ steal: true });
+      });
   });
 }
 
@@ -212,7 +321,7 @@ async function runBridge(request) {
   return {
     ok: false,
     error:
-      "CalCounter didn't finish loading. It may need an update of the website (the food bridge), or be offline. Check the CalCounter window.",
+      "CalCounter didn't finish loading. It may need an update of the website (the food bridge), or be offline. Open CalCounter from the menu bar to check.",
   };
 }
 
@@ -248,9 +357,7 @@ async function applySavedSession() {
 }
 
 function runCommand(command) {
-  if (!win) createWindow();
-  if (win.isMinimized()) win.restore();
-  win.focus();
+  showPanel();
   const contents = win.webContents;
   if (!isAppUrl(contents.getURL())) return;
   const script = `window.counterCommand ? window.counterCommand(${JSON.stringify(command)}) : false`;
@@ -284,6 +391,7 @@ function buildMenu() {
       label: "File",
       submenu: [
         command("Add Food", "CmdOrCtrl+N", "add"),
+        command("Log Caffeine", "CmdOrCtrl+K", "caffeine"),
         command("Export Backup…", "CmdOrCtrl+Shift+E", "export"),
         { type: "separator" },
         { role: "close" },
@@ -304,11 +412,8 @@ function buildMenu() {
         { role: "resetZoom" },
         { role: "zoomIn" },
         { role: "zoomOut" },
-        { type: "separator" },
-        { role: "togglefullscreen" },
       ],
     },
-    { role: "windowMenu" },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
@@ -316,10 +421,11 @@ function buildMenu() {
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on("second-instance", () => {
-    if (!win) return createWindow();
-    if (win.isMinimized()) win.restore();
-    win.focus();
+  app.on("second-instance", (_event, argv) => {
+    if (app.isReady() && !argv.includes(BACKGROUND_FLAG)) showPanel();
+  });
+  app.on("before-quit", () => {
+    quitting = true;
   });
   ipcMain.on("counter-retry", (event) => {
     const frameUrl = event.senderFrame?.url || "";
@@ -333,16 +439,23 @@ if (!app.requestSingleInstanceLock()) {
       applicationVersion: app.getVersion(),
       copyright: "Speak, scan, or type.",
     });
+    app.dock?.hide();
+    readSettings();
     configureSession();
     buildMenu();
+    createTray();
     const stopBridge = startBridge({ userData: app.getPath("userData"), run: runBridge });
     app.on("will-quit", stopBridge);
-    void applySavedSession().finally(createWindow);
-    app.on("activate", () => {
-      if (!win) createWindow();
+    const quiet =
+      process.argv.includes(BACKGROUND_FLAG) || app.getLoginItemSettings().wasOpenedAtLogin;
+    void applySavedSession().finally(() => {
+      createWindow();
+      if (!quiet) win.once("ready-to-show", () => showPanel());
+      // Opening CalCounter again from Applications or Spotlight drops it down.
+      app.on("activate", () => showPanel());
+      app.on("did-resign-active", () => void onClickAway());
     });
   });
-  app.on("window-all-closed", () => {
-    if (process.platform !== "darwin") app.quit();
-  });
+  // Stay in the menu bar with no window open.
+  app.on("window-all-closed", () => {});
 }

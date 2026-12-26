@@ -1,4 +1,5 @@
-import type { CaffeineEntry, Entry } from "./types";
+import { asDrink, drinkTime } from "./caffeine";
+import type { CaffeineRecord, Entry } from "./types";
 import type { BodyWeight } from "./body-weight";
 import { dailyTotals, localDay } from "./nutrition";
 export type DialedDay = {
@@ -45,13 +46,14 @@ export function dialedDays(entries: Entry[], weights: BodyWeight[]): DialedDay[]
 
 // Send only amounts and selected local times, never labels or food descriptions.
 // Keep a day for deleted entries so the last deletion clears that day's doses.
-export function caffeineDays(entries: CaffeineEntry[] = []): DialedDay[] {
+export function caffeineDays(entries: CaffeineRecord[] = []): DialedDay[] {
   const grouped = new Map<string, { time: string; mg: number }[]>();
   const confirmedEmpty = new Set<string>();
   for (const entry of entries) {
     if (!entry.deleted && entry.none) confirmedEmpty.add(entry.day);
     const doses = grouped.get(entry.day) ?? [];
-    if (!entry.deleted && !entry.none) doses.push({ time: entry.time, mg: entry.mg });
+    const drink = asDrink(entry);
+    if (drink) doses.push({ time: drinkTime(drink), mg: drink.mg });
     grouped.set(entry.day, doses);
   }
   return Array.from(grouped, ([date, doses]) => ({
