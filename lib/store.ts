@@ -18,6 +18,7 @@ export const emptyData = (): Data => ({
   foods: [],
   recipes: [],
   water: [],
+  caffeine: [],
   targets: { calories: 0, protein: 0, carbs: 0, fat: 0 },
   installationId: crypto.randomUUID(),
 });
@@ -51,6 +52,16 @@ export function load() {
 export function currentData() {
   return envelope.data;
 }
+// A background tab may still hold yesterday's in-memory totals. The outbox
+// is shared, so always send the last persisted snapshot for this installation.
+export function dialedSnapshot(): Data {
+  const raw = localStorage.getItem(STORAGE);
+  const saved: Envelope | null = raw ? JSON.parse(raw) : null;
+  if (!saved || saved.data.installationId !== envelope.data.installationId ||
+      saved.owner !== envelope.owner)
+    throw new Error("Device storage changed. Reopen CalCounter to resume.");
+  return saved.data;
+}
 export function subscribe(fn: typeof listener) {
   listener = fn;
   return () => {
@@ -64,6 +75,7 @@ function rows(d: Data): RecordRow[] {
   return [
     ...d.entries.map((x) => ({ kind: "entry", id: x.id, payload: x })),
     ...d.foods.map((x) => ({ kind: "food", id: x.id, payload: x })),
+    ...(d.caffeine || []).map((x) => ({ kind: "caffeine", id: x.id, payload: x })),
     ...(d.water || []).map((x) => ({ kind: "water", id: x.id, payload: x })),
     ...d.recipes.map((x) => ({ kind: "recipe", id: x.id, payload: x })),
     { kind: "targets", id: "targets", payload: d.targets },
@@ -158,6 +170,11 @@ export async function request(path: string, options: RequestInit = {}) {
     }
   }
 }
+export class RequestError extends Error {
+  constructor(readonly status: number, readonly body: Record<string, unknown>) {
+    super(typeof body?.error === "string" ? body.error : "Request failed. Please retry.");
+  }
+}
 async function performRequest(path: string, options: RequestInit = {}) {
   const s = await session();
   const r = await fetch(path, {
@@ -168,7 +185,7 @@ async function performRequest(path: string, options: RequestInit = {}) {
     },
   });
   const body = await r.json();
-  if (!r.ok) throw new Error(body.error || "Request failed. Please retry.");
+  if (!r.ok) throw new RequestError(r.status, body);
   return body;
 }
 export async function sync() {
@@ -231,13 +248,16 @@ export async function sync() {
           ...envelope.data,
           entries: merged.filter((r) => r.kind === "entry").map((r) => r.payload),
           foods: merged.filter((r) => r.kind === "food").map((r) => r.payload),
+          caffeine: merged.filter((r) => r.kind === "caffeine").map((r) => r.payload),
           water: merged.filter((r) => r.kind === "water").map((r) => r.payload),
           recipes: merged.filter((r) => r.kind === "recipe").map((r) => r.payload),
           targets: merged.find((r) => r.kind === "targets")?.payload || envelope.data.targets,
         },
       };
+      const updated = JSON.stringify(next.data) !== JSON.stringify(envelope.data);
       localStorage.setItem(STORAGE, JSON.stringify(next));
       envelope = next;
+      if (updated) window.dispatchEvent(new Event("counter-data-saved"));
       emit(envelope.outbox.length ? "Saved on device · pending sync" : "All changes synced");
       succeeded = true;
     } catch (e) {
@@ -334,6 +354,7 @@ function personalSync() {
           ...envelope.data,
           entries: merged.filter((r) => r.kind === "entry").map((r) => r.payload),
           foods: merged.filter((r) => r.kind === "food").map((r) => r.payload),
+          caffeine: merged.filter((r) => r.kind === "caffeine").map((r) => r.payload),
           water: merged.filter((r) => r.kind === "water").map((r) => r.payload),
           recipes: merged.filter((r) => r.kind === "recipe").map((r) => r.payload),
           targets: merged.find((r) => r.kind === "targets")?.payload || envelope.data.targets,

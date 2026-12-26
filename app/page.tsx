@@ -20,8 +20,10 @@ import {
   BookOpen,
 } from "lucide-react";
 import type { Data, Entry, Food, Item, Nutrients, Recipe, Targets, Unit } from "@/lib/types";
-import { commit, load, subscribe, sync, currentData, enablePersonalSync } from "@/lib/store";
+import { commit, load, subscribe, sync, currentData, dialedSnapshot, enablePersonalSync } from "@/lib/store";
 import { dailyTotals, fmt, keys, localDay, scale, supportedUnits, totals } from "@/lib/nutrition";
+import { CaffeinePanel } from "@/components/caffeine-panel";
+import { updateCaffeine } from "@/lib/caffeine";
 import { WaterPanel } from "@/components/water-panel";
 import { makeWaterEntry, removeWater } from "@/lib/water";
 import { BodyWeightPanel, BodyScaleSettings } from "@/components/body-weight";
@@ -30,13 +32,22 @@ import { Unlock } from "@/components/unlock";
 import { FoodSheet } from "@/components/food-sheet";
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
-import { watchDialedSync } from "@/lib/dialed-sync";
+import { DialedCheckin } from "@/components/dialed-checkin";
+import { watchDialedSync, type DialedConflict, type DialedStatus } from "@/lib/dialed-sync";
 import { watchAppUpdates } from "@/lib/app-updates";
 import { runBridgeCommand, type BridgeResult } from "@/lib/agent-bridge";
 const labels = { calories: "Calories", protein: "Protein", carbs: "Carbs", fat: "Fat" };
 export default function Home() {
   const [data, setData] = useState<Data | null>(null);
   const [status, setStatus] = useState("Saved on this device");
+  const [dialed, setDialed] = useState<DialedStatus | null>(null);
+  const [dialedConflicts, setDialedConflicts] = useState<DialedConflict[]>([]);
+  const pausedDates = [...new Set(dialedConflicts.map((c) => c.date))];
+  const pausedLogs = (reason: DialedConflict["reason"]) => dialedConflicts
+    .filter((c) => c.reason === reason)
+    .map((c) => `${c.date} (${c.field === "nutrition" ? "food" : c.field})`).join(", ");
+  const protectedLogs = pausedLogs("manual");
+  const linkedLogs = pausedLogs("installation");
   const [tab, setTab] = useState<"today" | "history">("today");
   const [today, setToday] = useState("");
   const [date, setDate] = useState("");
@@ -194,8 +205,12 @@ export default function Home() {
     // The phone sends daily totals to Dialed; with shared sync it includes food logged on the Mac.
     // The Mac app doesn't send, so the two devices never compete for the same Dialed day.
     const desktop = "counterDesktop" in window;
-    const stopDialed = desktop ? () => {} : watchDialedSync(currentData);
-    const dialedStatus = (event: Event) => setStatus((event as CustomEvent).detail.message);
+    const stopDialed = desktop ? () => {} : watchDialedSync(dialedSnapshot);
+    const dialedStatus = (event: Event) => {
+      const detail = (event as CustomEvent<DialedStatus>).detail;
+      setDialed(detail);
+      if (detail.conflicts) setDialedConflicts(detail.conflicts);
+    };
     window.addEventListener("counter-dialed-status", dialedStatus);
     const timer = setInterval(() => setToday(localDay()), 30000);
     const pull = setInterval(() => {
@@ -412,6 +427,20 @@ export default function Home() {
               </button>
             </div>
           )}
+          {pausedDates.length > 0 && (
+            <details className="dialed-conflicts">
+              <summary>
+                Dialed sync paused for {pausedDates.length === 1 ? pausedDates[0] : `${pausedDates.length} dates`}
+              </summary>
+              {protectedLogs && (
+                <p>Dialed kept manual readings for {protectedLogs}. Compare both logs and correct any differences.</p>
+              )}
+              {linkedLogs && (
+                <p>Another CalCounter installation syncs {linkedLogs}. Use that installation to update Dialed.</p>
+              )}
+              <p>Your edits are saved here. CalCounter will retry automatically.</p>
+            </details>
+          )}
           <section className="dashboard" aria-label="Daily nutrition totals">
             <div className="targets-heading">
               <h2>Macronutrient targets</h2>
@@ -499,6 +528,22 @@ export default function Home() {
               }}
             />
           )}
+          {data && selected && (
+            <CaffeinePanel
+              key={selected}
+              day={selected}
+              entries={data.caffeine}
+              onChange={(change) => {
+                const fresh = currentData();
+                save({ ...fresh, caffeine: updateCaffeine(fresh.caffeine, selected, change) });
+                if ("none" in change) notify("No caffeine logged for this day");
+                else if (change.deleted) notify("Caffeine entry removed");
+                else notify(change.id ? "Caffeine updated" : change.mg + " mg logged");
+              }}
+            />
+          )}
+          {data && selected && dialed &&
+            <DialedCheckin key={selected} data={data} day={selected} status={dialed} />}
           <BodyWeightPanel day={tab === "history" ? selected : undefined} />
         </div>
         <div className="day-main">

@@ -1,5 +1,6 @@
 // Commands an assistant (Claude Code through the Mac app's local bridge) can run
 // against the food log. Pure functions: the page loads data, calls these, and commits.
+import { dailyCaffeine } from "./caffeine";
 import type { Data, Entry, Food, Item, Nutrients, Unit } from "./types";
 import { dailyTotals, keys, localDay, scale, supportedUnits } from "./nutrition";
 
@@ -190,6 +191,7 @@ function describe(e: Entry) {
 }
 
 export function daySummary(data: Data, day: string) {
+  const caffeine = dailyCaffeine(data.caffeine, day);
   const entries = data.entries
     .filter((e) => !e.deleted && e.day === day)
     .sort((a, b) => a.timestamp.localeCompare(b.timestamp));
@@ -206,6 +208,8 @@ export function daySummary(data: Data, day: string) {
     totals: total,
     targets: data.targets,
     remaining,
+    caffeineMg: caffeine.mg,
+    lastCaffeineTime: caffeine.lastTime,
     waterOunces: water.reduce((sum, w) => sum + w.ounces, 0),
     entries: entries.map(describe),
   };

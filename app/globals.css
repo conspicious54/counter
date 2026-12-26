@@ -605,6 +605,24 @@ h1 {
   color: var(--green);
   padding: 0;
 }
+.dialed-conflicts {
+  margin: 14px 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--soft);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.dialed-conflicts summary {
+  color: var(--danger);
+  cursor: pointer;
+  font-weight: 600;
+}
+.dialed-conflicts p {
+  margin-top: 8px;
+  max-height: 9em;
+  overflow-y: auto;
+}
 .demo-banner {
   display: flex;
   align-items: center;
@@ -2168,3 +2186,81 @@ h1 {
     display: none;
   }
 }
+
+.caffeine-panel .water-heading { margin-bottom: 12px; }
+.caffeine-panel .water-heading small { color: var(--green); font-size: 12px; }
+.caffeine-presets {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.caffeine-presets button {
+  min-height: 44px;
+  padding: 6px 2px;
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  border-radius: 12px;
+  background: var(--soft);
+}
+.caffeine-presets button:last-child {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--green);
+}
+.caffeine-none {
+  min-height: 44px;
+  margin: 4px 0 -12px;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--green);
+  font-size: 14px;
+}
+.caffeine-none:disabled { opacity: 1; }
+.caffeine-drinks { margin: 10px 0 -8px; padding: 0; list-style: none; }
+.caffeine-drinks li + li { border-top: 1px solid var(--line); }
+.caffeine-drinks button {
+  width: 100%;
+  min-height: 44px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  gap: 12px;
+  align-items: center;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+}
+.caffeine-drinks time, .caffeine-drinks svg { color: var(--green); }
+.caffeine-drinks span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.caffeine-drinks strong { font-weight: 500; }
+.caffeine-editor label, .caffeine-editor .delete-button { font-size: 14px; }
+.caffeine-editor .field-pair { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); }
+.caffeine-editor input { min-width: 0; min-height: 48px; }
+.caffeine-editor .wide { margin-top: 20px; }
+@media (max-width: 374px) {
+  .caffeine-presets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .caffeine-editor .field-pair { grid-template-columns: 1fr; }
+}
+
+.dialed-checkin {
+  margin: 14px 0;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.dialed-checkin strong { margin-right: 10px; font-size: 15px; }
+.dialed-checkin span { color: var(--green); }
+.dialed-checkin label {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  min-height: 44px;
+  cursor: pointer;
+  font-size: 14px;
+}
+.dialed-checkin input { width: 18px; height: 18px; accent-color: var(--green); }
+.dialed-checkin p { margin: 4px 0 0; }

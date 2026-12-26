@@ -45,7 +45,12 @@ export type WaterEntry = {
   timestamp: string;
   deleted?: boolean;
 };
+export type CaffeineEntry = { id: string; day: string; deleted?: boolean } & (
+  | { none?: false; mg: number; time: string; label?: string }
+  | { none: true; mg?: never; time?: never; label?: never }
+);
 export type Data = {
+  caffeine?: CaffeineEntry[];
   water?: WaterEntry[];
   entries: Entry[];
   foods: Food[];
